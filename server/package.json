@@ -1,0 +1,19 @@
+{
+  "name": "tenantos-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TenantOS multi-tenant API foundation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "latest",
+    "cors": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "jsonwebtoken": "latest",
+    "mongoose": "latest"
+  }
+}
