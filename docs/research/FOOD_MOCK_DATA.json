@@ -1,0 +1,183 @@
+{
+  "_meta": {
+    "title": "TenantOS Food Domain Mock Dataset",
+    "author": "Priya",
+    "purpose": "Dummy data for FoodDashboard.jsx and for testing Food workspace APIs. Not real business data.",
+    "currency": "INR",
+    "orderStatuses": ["new", "preparing", "ready", "completed", "cancelled"],
+    "orderTypes": ["dine-in", "takeaway", "delivery"],
+    "stockStatusRule": "quantity = 0 -> out, quantity < minLevel -> low, otherwise ok"
+  },
+
+  "tenant": {
+    "companyName": "Swiggy Demo Kitchens",
+    "subdomain": "swiggy",
+    "domain": "food",
+    "theme": {
+      "primary": "#355982",
+      "navy": "#223A5E",
+      "background": "#F3F8FD"
+    }
+  },
+
+  "outlets": [
+    { "id": "OUT01", "name": "Anna Nagar Outlet", "city": "Chennai" },
+    { "id": "OUT02", "name": "T Nagar Outlet", "city": "Chennai" }
+  ],
+
+  "users": [
+    {
+      "id": "U001",
+      "name": "Aarav Mehta",
+      "email": "admin@swiggydemo.example",
+      "role": "admin",
+      "outletId": null,
+      "status": "active"
+    },
+    {
+      "id": "U002",
+      "name": "Divya Raman",
+      "email": "manager.annanagar@swiggydemo.example",
+      "role": "manager",
+      "outletId": "OUT01",
+      "status": "active"
+    },
+    {
+      "id": "U003",
+      "name": "Karthik Selvam",
+      "email": "manager.tnagar@swiggydemo.example",
+      "role": "manager",
+      "outletId": "OUT02",
+      "status": "active"
+    }
+  ],
+
+  "menuItems": [
+    { "id": "M001", "name": "Margherita Pizza", "category": "Pizza", "price": 249, "isVeg": true, "isAvailable": true },
+    { "id": "M002", "name": "Chicken Biryani", "category": "Main Course", "price": 299, "isVeg": false, "isAvailable": true },
+    { "id": "M003", "name": "Paneer Butter Masala", "category": "Main Course", "price": 229, "isVeg": true, "isAvailable": true },
+    { "id": "M004", "name": "Veg Burger", "category": "Burgers", "price": 129, "isVeg": true, "isAvailable": true },
+    { "id": "M005", "name": "Chicken Burger", "category": "Burgers", "price": 169, "isVeg": false, "isAvailable": true },
+    { "id": "M006", "name": "Masala Dosa", "category": "Breakfast", "price": 99, "isVeg": true, "isAvailable": true },
+    { "id": "M007", "name": "Cold Coffee", "category": "Beverages", "price": 119, "isVeg": true, "isAvailable": false },
+    { "id": "M008", "name": "Gulab Jamun", "category": "Desserts", "price": 79, "isVeg": true, "isAvailable": true }
+  ],
+
+  "inventoryItems": [
+    { "id": "I001", "name": "Wheat Flour", "unit": "kg", "quantity": 25, "minLevel": 10, "status": "ok", "supplierId": "S001" },
+    { "id": "I002", "name": "Mozzarella Cheese", "unit": "kg", "quantity": 3, "minLevel": 5, "status": "low", "supplierId": "S002" },
+    { "id": "I003", "name": "Chicken", "unit": "kg", "quantity": 18, "minLevel": 10, "status": "ok", "supplierId": "S003" },
+    { "id": "I004", "name": "Basmati Rice", "unit": "kg", "quantity": 30, "minLevel": 15, "status": "ok", "supplierId": "S001" },
+    { "id": "I005", "name": "Tomato Puree", "unit": "litre", "quantity": 12, "minLevel": 5, "status": "ok", "supplierId": "S001" },
+    { "id": "I006", "name": "Paneer", "unit": "kg", "quantity": 2, "minLevel": 4, "status": "low", "supplierId": "S002" },
+    { "id": "I007", "name": "Coffee Powder", "unit": "kg", "quantity": 0, "minLevel": 1, "status": "out", "supplierId": "S001" },
+    { "id": "I008", "name": "Burger Buns", "unit": "pieces", "quantity": 90, "minLevel": 40, "status": "ok", "supplierId": "S001" }
+  ],
+
+  "suppliers": [
+    { "id": "S001", "name": "Fresh Grocers Pvt Ltd", "phone": "+91-90000-10001", "supplies": ["Wheat Flour", "Basmati Rice", "Tomato Puree", "Coffee Powder", "Burger Buns"] },
+    { "id": "S002", "name": "Daily Dairy Farms", "phone": "+91-90000-10002", "supplies": ["Mozzarella Cheese", "Paneer"] },
+    { "id": "S003", "name": "Prime Poultry", "phone": "+91-90000-10003", "supplies": ["Chicken"] }
+  ],
+
+  "orders": [
+    {
+      "id": "O1001",
+      "outletId": "OUT01",
+      "type": "dine-in",
+      "status": "completed",
+      "items": [
+        { "menuItemId": "M001", "name": "Margherita Pizza", "quantity": 1, "price": 249 },
+        { "menuItemId": "M007", "name": "Cold Coffee", "quantity": 2, "price": 119 }
+      ],
+      "total": 487,
+      "createdAt": "2026-12-11T12:15:00+05:30"
+    },
+    {
+      "id": "O1002",
+      "outletId": "OUT01",
+      "type": "delivery",
+      "status": "completed",
+      "items": [
+        { "menuItemId": "M002", "name": "Chicken Biryani", "quantity": 2, "price": 299 },
+        { "menuItemId": "M008", "name": "Gulab Jamun", "quantity": 1, "price": 79 }
+      ],
+      "total": 677,
+      "deliveryMinutes": 28,
+      "createdAt": "2026-12-11T12:40:00+05:30"
+    },
+    {
+      "id": "O1003",
+      "outletId": "OUT02",
+      "type": "takeaway",
+      "status": "preparing",
+      "items": [
+        { "menuItemId": "M004", "name": "Veg Burger", "quantity": 2, "price": 129 },
+        { "menuItemId": "M005", "name": "Chicken Burger", "quantity": 1, "price": 169 }
+      ],
+      "total": 427,
+      "createdAt": "2026-12-11T13:05:00+05:30"
+    },
+    {
+      "id": "O1004",
+      "outletId": "OUT02",
+      "type": "delivery",
+      "status": "new",
+      "items": [
+        { "menuItemId": "M003", "name": "Paneer Butter Masala", "quantity": 2, "price": 229 },
+        { "menuItemId": "M006", "name": "Masala Dosa", "quantity": 1, "price": 99 }
+      ],
+      "total": 557,
+      "createdAt": "2026-12-11T13:20:00+05:30"
+    },
+    {
+      "id": "O1005",
+      "outletId": "OUT01",
+      "type": "dine-in",
+      "status": "completed",
+      "items": [
+        { "menuItemId": "M002", "name": "Chicken Biryani", "quantity": 1, "price": 299 },
+        { "menuItemId": "M007", "name": "Cold Coffee", "quantity": 1, "price": 119 }
+      ],
+      "total": 418,
+      "createdAt": "2026-12-11T13:30:00+05:30"
+    }
+  ],
+
+  "dashboardSummary": {
+    "todaySales": 2566,
+    "totalOrders": 5,
+    "ordersByStatus": { "new": 1, "preparing": 1, "ready": 0, "completed": 3, "cancelled": 0 },
+    "lowStockCount": 3,
+    "topItems": [
+      { "name": "Chicken Biryani", "quantitySold": 3 },
+      { "name": "Cold Coffee", "quantitySold": 3 },
+      { "name": "Paneer Butter Masala", "quantitySold": 2 }
+    ],
+    "salesLast7Days": [
+      { "day": "Fri", "sales": 18400 },
+      { "day": "Sat", "sales": 22150 },
+      { "day": "Sun", "sales": 24900 },
+      { "day": "Mon", "sales": 15200 },
+      { "day": "Tue", "sales": 16800 },
+      { "day": "Wed", "sales": 17650 },
+      { "day": "Thu", "sales": 19300 }
+    ]
+  },
+
+  "deliverySLA": {
+    "targetMinutes": 35,
+    "averageMinutes": 31,
+    "onTimePercent": 92,
+    "delayedOrders": 2,
+    "onTimeLast7Days": [
+      { "day": "Fri", "onTimePercent": 90 },
+      { "day": "Sat", "onTimePercent": 88 },
+      { "day": "Sun", "onTimePercent": 85 },
+      { "day": "Mon", "onTimePercent": 94 },
+      { "day": "Tue", "onTimePercent": 95 },
+      { "day": "Wed", "onTimePercent": 93 },
+      { "day": "Thu", "onTimePercent": 92 }
+    ]
+  }
+}
