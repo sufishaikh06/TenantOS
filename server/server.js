@@ -1,46 +1,27 @@
 require('dotenv').config();
-
-const cors = require('cors');
 const express = require('express');
-const connectMasterDb = require('./config/db');
-const { resolveTenant } = require('./middleware/tenantResolver');
+const cors = require('cors');
+const connectMasterDB = require('./config/db');
 
 const app = express();
-const port = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'TenantOS API' });
-});
-
-app.get('/api/tenant/public-config', resolveTenant, (req, res) => {
-  res.json({
-    name: req.tenant.name,
-    subdomain: req.tenant.subdomain,
-    domain: req.tenant.domain,
-    theme: req.tenant.theme,
+  res.status(200).json({
+    status: 'ok',
+    service: 'TenantOS Master API',
+    timestamp: new Date().toISOString(),
   });
 });
 
-app.use((error, req, res, next) => {
-  console.error(error);
-  res.status(500).json({ message: 'Internal server error' });
-});
-
-async function startServer() {
-  await connectMasterDb();
-  app.listen(port, () => {
-    console.log(`TenantOS API listening on port ${port}`);
+const startServer = async () => {
+  await connectMasterDB();
+  app.listen(PORT, () => {
+    console.log(`TenantOS server running on port ${PORT}`);
   });
-}
+};
 
-if (require.main === module) {
-  startServer().catch((error) => {
-    console.error('Unable to start TenantOS API', error);
-    process.exitCode = 1;
-  });
-}
-
-module.exports = { app, startServer };
+startServer();
