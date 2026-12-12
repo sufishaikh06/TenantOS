@@ -1,0 +1,644 @@
+{
+  "_meta": {
+    "title": "TenantOS Cosmetics Domain Mock Dataset",
+    "version": "1.0.0",
+    "preparedBy": "Noor",
+    "purpose": "Sample data for developing and testing the TenantOS Cosmetics workspace and dashboard.",
+    "status": "Proposed demo data; review with the team before implementation.",
+    "dataNotice": "All names, emails, product records, stock values, and orders in this file are fictional demonstration data.",
+    "currency": "INR",
+    "dateFormat": "ISO 8601"
+  },
+  "tenant": {
+    "tenantId": "tenant_nykaa_demo",
+    "companyName": "Nykaa Demo Store",
+    "subdomain": "nykaa",
+    "domain": "cosmetics",
+    "theme": {
+      "primary": "#355982",
+      "navy": "#223A5E",
+      "background": "#F3F8FD"
+    }
+  },
+  "roles": [
+    {
+      "id": "role_admin",
+      "name": "Admin"
+    },
+    {
+      "id": "role_manager",
+      "name": "Manager"
+    }
+  ],
+  "users": [
+    {
+      "id": "user_admin_001",
+      "name": "Aarav Demo",
+      "email": "admin.demo@example.com",
+      "role": "Admin",
+      "isActive": true
+    },
+    {
+      "id": "user_manager_001",
+      "name": "Meera Demo",
+      "email": "manager.demo@example.com",
+      "role": "Manager",
+      "isActive": true
+    }
+  ],
+  "categories": [
+    {
+      "id": "cat_skincare",
+      "name": "Skincare"
+    },
+    {
+      "id": "cat_makeup",
+      "name": "Makeup"
+    },
+    {
+      "id": "cat_haircare",
+      "name": "Haircare"
+    },
+    {
+      "id": "cat_bodycare",
+      "name": "Body Care"
+    },
+    {
+      "id": "cat_fragrance",
+      "name": "Fragrances"
+    },
+    {
+      "id": "cat_accessories",
+      "name": "Beauty Accessories"
+    }
+  ],
+  "brands": [
+    {
+      "id": "brand_glowlab",
+      "name": "GlowLab"
+    },
+    {
+      "id": "brand_colormuse",
+      "name": "ColorMuse"
+    },
+    {
+      "id": "brand_purepetal",
+      "name": "PurePetal"
+    },
+    {
+      "id": "brand_velora",
+      "name": "Velora"
+    }
+  ],
+  "products": [
+    {
+      "id": "prod_001",
+      "name": "Hydrating Hyaluronic Serum",
+      "brandId": "brand_glowlab",
+      "categoryId": "cat_skincare",
+      "description": "Demo hydrating facial serum.",
+      "ingredients": [
+        "Hyaluronic Acid",
+        "Glycerin"
+      ],
+      "skinType": [
+        "Dry",
+        "Normal",
+        "Combination"
+      ],
+      "variants": [
+        {
+          "variantId": "var_001",
+          "sku": "GL-SER-030",
+          "size": "30 ml",
+          "shade": null,
+          "sellingPrice": 899.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_002",
+      "name": "Daily Protection Sunscreen SPF 50",
+      "brandId": "brand_purepetal",
+      "categoryId": "cat_skincare",
+      "description": "Demo broad-spectrum daily sunscreen.",
+      "ingredients": [
+        "Zinc Oxide",
+        "Aloe Vera"
+      ],
+      "skinType": [
+        "All"
+      ],
+      "variants": [
+        {
+          "variantId": "var_002",
+          "sku": "PP-SUN-050",
+          "size": "50 g",
+          "shade": null,
+          "sellingPrice": 699.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_003",
+      "name": "Soft Matte Lipstick",
+      "brandId": "brand_colormuse",
+      "categoryId": "cat_makeup",
+      "description": "Demo matte lipstick available in multiple shades.",
+      "ingredients": [
+        "Vitamin E",
+        "Jojoba Oil"
+      ],
+      "skinType": [],
+      "variants": [
+        {
+          "variantId": "var_003",
+          "sku": "CM-LIP-ROS",
+          "size": "4 g",
+          "shade": "Rosewood",
+          "sellingPrice": 499.0,
+          "isActive": true
+        },
+        {
+          "variantId": "var_004",
+          "sku": "CM-LIP-NUD",
+          "size": "4 g",
+          "shade": "Warm Nude",
+          "sellingPrice": 499.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_004",
+      "name": "Daily Moisture Cream",
+      "brandId": "brand_purepetal",
+      "categoryId": "cat_skincare",
+      "description": "Demo daily face moisturiser.",
+      "ingredients": [
+        "Shea Butter",
+        "Glycerin"
+      ],
+      "skinType": [
+        "Dry",
+        "Normal"
+      ],
+      "variants": [
+        {
+          "variantId": "var_005",
+          "sku": "PP-MOI-050",
+          "size": "50 g",
+          "shade": null,
+          "sellingPrice": 549.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_005",
+      "name": "Gentle Repair Shampoo",
+      "brandId": "brand_glowlab",
+      "categoryId": "cat_haircare",
+      "description": "Demo gentle daily-use shampoo.",
+      "ingredients": [
+        "Panthenol",
+        "Aloe Vera"
+      ],
+      "hairType": [
+        "Dry",
+        "Normal"
+      ],
+      "variants": [
+        {
+          "variantId": "var_006",
+          "sku": "GL-SHM-250",
+          "size": "250 ml",
+          "shade": null,
+          "sellingPrice": 399.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_006",
+      "name": "Nourishing Body Lotion",
+      "brandId": "brand_velora",
+      "categoryId": "cat_bodycare",
+      "description": "Demo moisturising body lotion.",
+      "ingredients": [
+        "Cocoa Butter",
+        "Vitamin E"
+      ],
+      "skinType": [
+        "Dry",
+        "Normal"
+      ],
+      "variants": [
+        {
+          "variantId": "var_007",
+          "sku": "VE-LOT-200",
+          "size": "200 ml",
+          "shade": null,
+          "sellingPrice": 449.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_007",
+      "name": "Fresh Bloom Eau de Parfum",
+      "brandId": "brand_velora",
+      "categoryId": "cat_fragrance",
+      "description": "Demo floral fragrance.",
+      "ingredients": [
+        "Fragrance",
+        "Alcohol Denat."
+      ],
+      "variants": [
+        {
+          "variantId": "var_008",
+          "sku": "VE-EDP-100",
+          "size": "100 ml",
+          "shade": null,
+          "sellingPrice": 1299.0,
+          "isActive": true
+        }
+      ]
+    },
+    {
+      "id": "prod_008",
+      "name": "Reusable Makeup Sponge",
+      "brandId": "brand_colormuse",
+      "categoryId": "cat_accessories",
+      "description": "Demo reusable makeup blending sponge.",
+      "ingredients": [],
+      "variants": [
+        {
+          "variantId": "var_009",
+          "sku": "CM-SPG-ONE",
+          "size": "1 piece",
+          "shade": "Peach",
+          "sellingPrice": 199.0,
+          "isActive": true
+        }
+      ]
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "supplier_001",
+      "name": "Aster Beauty Distributors",
+      "contactName": "Supplier Demo One",
+      "email": "orders1@example.com",
+      "phone": "+91-90000-00001",
+      "city": "Hyderabad",
+      "status": "Active"
+    },
+    {
+      "id": "supplier_002",
+      "name": "PureCare Wholesale",
+      "contactName": "Supplier Demo Two",
+      "email": "orders2@example.com",
+      "phone": "+91-90000-00002",
+      "city": "Bengaluru",
+      "status": "Active"
+    }
+  ],
+  "inventory": [
+    {
+      "id": "inv_001",
+      "variantId": "var_001",
+      "sku": "GL-SER-030",
+      "warehouse": "Main Store",
+      "quantityOnHand": 14,
+      "reservedQuantity": 1,
+      "availableQuantity": 13,
+      "reorderLevel": 15,
+      "batches": [
+        {
+          "batchNumber": "SER-DEMO-101",
+          "quantity": 14,
+          "expiryDate": "2027-07-30"
+        }
+      ]
+    },
+    {
+      "id": "inv_002",
+      "variantId": "var_002",
+      "sku": "PP-SUN-050",
+      "warehouse": "Main Store",
+      "quantityOnHand": 8,
+      "reservedQuantity": 1,
+      "availableQuantity": 7,
+      "reorderLevel": 12,
+      "batches": [
+        {
+          "batchNumber": "SUN-DEMO-205",
+          "quantity": 8,
+          "expiryDate": "2027-02-15"
+        }
+      ]
+    },
+    {
+      "id": "inv_003",
+      "variantId": "var_003",
+      "sku": "CM-LIP-ROS",
+      "warehouse": "Main Store",
+      "quantityOnHand": 6,
+      "reservedQuantity": 0,
+      "availableQuantity": 6,
+      "reorderLevel": 10,
+      "batches": [
+        {
+          "batchNumber": "LIP-ROS-310",
+          "quantity": 6,
+          "expiryDate": "2027-11-30"
+        }
+      ]
+    },
+    {
+      "id": "inv_004",
+      "variantId": "var_004",
+      "sku": "CM-LIP-NUD",
+      "warehouse": "Main Store",
+      "quantityOnHand": 18,
+      "reservedQuantity": 2,
+      "availableQuantity": 16,
+      "reorderLevel": 10,
+      "batches": [
+        {
+          "batchNumber": "LIP-NUD-311",
+          "quantity": 18,
+          "expiryDate": "2027-11-30"
+        }
+      ]
+    },
+    {
+      "id": "inv_005",
+      "variantId": "var_005",
+      "sku": "PP-MOI-050",
+      "warehouse": "Main Store",
+      "quantityOnHand": 22,
+      "reservedQuantity": 0,
+      "availableQuantity": 22,
+      "reorderLevel": 12,
+      "batches": [
+        {
+          "batchNumber": "MOI-DEMO-410",
+          "quantity": 22,
+          "expiryDate": "2027-08-15"
+        }
+      ]
+    },
+    {
+      "id": "inv_006",
+      "variantId": "var_006",
+      "sku": "GL-SHM-250",
+      "warehouse": "Main Store",
+      "quantityOnHand": 30,
+      "reservedQuantity": 3,
+      "availableQuantity": 27,
+      "reorderLevel": 15,
+      "batches": [
+        {
+          "batchNumber": "SHM-DEMO-515",
+          "quantity": 30,
+          "expiryDate": "2027-10-01"
+        }
+      ]
+    },
+    {
+      "id": "inv_007",
+      "variantId": "var_007",
+      "sku": "VE-LOT-200",
+      "warehouse": "Main Store",
+      "quantityOnHand": 5,
+      "reservedQuantity": 0,
+      "availableQuantity": 5,
+      "reorderLevel": 10,
+      "batches": [
+        {
+          "batchNumber": "LOT-DEMO-610",
+          "quantity": 5,
+          "expiryDate": "2027-01-15"
+        }
+      ]
+    },
+    {
+      "id": "inv_008",
+      "variantId": "var_008",
+      "sku": "VE-EDP-100",
+      "warehouse": "Main Store",
+      "quantityOnHand": 9,
+      "reservedQuantity": 1,
+      "availableQuantity": 8,
+      "reorderLevel": 7,
+      "batches": [
+        {
+          "batchNumber": "EDP-DEMO-710",
+          "quantity": 9,
+          "expiryDate": "2028-03-01"
+        }
+      ]
+    },
+    {
+      "id": "inv_009",
+      "variantId": "var_009",
+      "sku": "CM-SPG-ONE",
+      "warehouse": "Main Store",
+      "quantityOnHand": 40,
+      "reservedQuantity": 0,
+      "availableQuantity": 40,
+      "reorderLevel": 15,
+      "batches": [
+        {
+          "batchNumber": "SPG-DEMO-810",
+          "quantity": 40,
+          "expiryDate": null
+        }
+      ]
+    }
+  ],
+  "customers": [
+    {
+      "id": "customer_001",
+      "name": "Ananya Demo",
+      "email": "ananya.customer@example.com",
+      "phone": "+91-90000-00101",
+      "city": "Hyderabad",
+      "status": "Active"
+    },
+    {
+      "id": "customer_002",
+      "name": "Ishita Demo",
+      "email": "ishita.customer@example.com",
+      "phone": "+91-90000-00102",
+      "city": "Vijayawada",
+      "status": "Active"
+    },
+    {
+      "id": "customer_003",
+      "name": "Kavya Demo",
+      "email": "kavya.customer@example.com",
+      "phone": "+91-90000-00103",
+      "city": "Bengaluru",
+      "status": "Active"
+    }
+  ],
+  "orders": [
+    {
+      "id": "order_001",
+      "orderNumber": "COS-2026-001",
+      "tenantId": "tenant_nykaa_demo",
+      "customerId": "customer_001",
+      "status": "Processing",
+      "createdAt": "2026-12-10T10:30:00+05:30",
+      "items": [
+        {
+          "variantId": "var_001",
+          "sku": "GL-SER-030",
+          "productName": "Hydrating Hyaluronic Serum",
+          "quantity": 1,
+          "unitPrice": 899.0,
+          "lineTotal": 899.0
+        },
+        {
+          "variantId": "var_003",
+          "sku": "CM-LIP-ROS",
+          "productName": "Soft Matte Lipstick - Rosewood",
+          "quantity": 2,
+          "unitPrice": 499.0,
+          "lineTotal": 998.0
+        }
+      ],
+      "subtotal": 1897.0,
+      "discount": 100.0,
+      "tax": 90.0,
+      "total": 1887.0
+    },
+    {
+      "id": "order_002",
+      "orderNumber": "COS-2026-002",
+      "tenantId": "tenant_nykaa_demo",
+      "customerId": "customer_002",
+      "status": "Delivered",
+      "createdAt": "2026-12-09T14:15:00+05:30",
+      "items": [
+        {
+          "variantId": "var_002",
+          "sku": "PP-SUN-050",
+          "productName": "Daily Protection Sunscreen SPF 50",
+          "quantity": 2,
+          "unitPrice": 699.0,
+          "lineTotal": 1398.0
+        },
+        {
+          "variantId": "var_004",
+          "sku": "CM-LIP-NUD",
+          "productName": "Soft Matte Lipstick - Warm Nude",
+          "quantity": 1,
+          "unitPrice": 499.0,
+          "lineTotal": 499.0
+        }
+      ],
+      "subtotal": 1897.0,
+      "discount": 0.0,
+      "tax": 95.0,
+      "total": 1992.0
+    },
+    {
+      "id": "order_003",
+      "orderNumber": "COS-2026-003",
+      "tenantId": "tenant_nykaa_demo",
+      "customerId": "customer_003",
+      "status": "Pending",
+      "createdAt": "2026-12-08T11:05:00+05:30",
+      "items": [
+        {
+          "variantId": "var_005",
+          "sku": "PP-MOI-050",
+          "productName": "Daily Moisture Cream",
+          "quantity": 1,
+          "unitPrice": 549.0,
+          "lineTotal": 549.0
+        },
+        {
+          "variantId": "var_007",
+          "sku": "VE-LOT-200",
+          "productName": "Nourishing Body Lotion",
+          "quantity": 1,
+          "unitPrice": 449.0,
+          "lineTotal": 449.0
+        }
+      ],
+      "subtotal": 998.0,
+      "discount": 50.0,
+      "tax": 45.0,
+      "total": 993.0
+    }
+  ],
+  "purchaseOrders": [
+    {
+      "id": "po_001",
+      "purchaseOrderNumber": "PO-COS-001",
+      "supplierId": "supplier_001",
+      "status": "Draft",
+      "createdAt": "2026-12-10",
+      "items": [
+        {
+          "sku": "PP-SUN-050",
+          "requestedQuantity": 20,
+          "unitCost": 420.0
+        },
+        {
+          "sku": "VE-LOT-200",
+          "requestedQuantity": 15,
+          "unitCost": 260.0
+        }
+      ],
+      "note": "Demo draft purchase order; not approved or sent to supplier."
+    }
+  ],
+  "dashboardSummary": {
+    "totalProducts": 8,
+    "totalVariants": 9,
+    "totalOrders": 3,
+    "salesRevenue": 1992.0,
+    "nonCancelledOrderValue": 4872.0,
+    "lowStockVariants": 4,
+    "nearExpiryBatchesWithin90Days": 2,
+    "topOrderedProducts": [
+      {
+        "productId": "prod_003",
+        "productName": "Soft Matte Lipstick",
+        "unitsOrdered": 3
+      },
+      {
+        "productId": "prod_002",
+        "productName": "Daily Protection Sunscreen SPF 50",
+        "unitsOrdered": 2
+      },
+      {
+        "productId": "prod_001",
+        "productName": "Hydrating Hyaluronic Serum",
+        "unitsOrdered": 1
+      }
+    ]
+  },
+  "businessRules": {
+    "stockIsLowWhen": "availableQuantity <= reorderLevel",
+    "nearExpiryWindowDays": 90,
+    "salesRevenueDefinition": "For this mock dataset, salesRevenue counts Delivered orders only; nonCancelledOrderValue sums all non-cancelled orders.",
+    "orderStatuses": [
+      "Pending",
+      "Confirmed",
+      "Processing",
+      "Shipped",
+      "Delivered",
+      "Cancelled"
+    ],
+    "tenantIsolation": "All sample records belong to tenant_nykaa_demo. The server must derive and verify tenant context; clients must not be trusted to choose another tenant."
+  }
+}
