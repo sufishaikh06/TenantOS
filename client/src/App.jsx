@@ -8,6 +8,7 @@ import {
 
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
+import CosmeticsDashboardPage from "./pages/cosmetics/CosmeticsDashboard";
 import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
 import LandingPage from "./pages/public/LandingPage.jsx";
 
@@ -121,17 +122,17 @@ function AppContent() {
 
         {appRoutes.map((route) => (
           <Route
-            key={route.path}
-            path={route.path}
-            element={
-              route.path === "/dashboard/cosmetics" ? (
-                <CosmeticsDashboard />
-              ) : (
-                <PlaceholderPage label={route.label} />
-              )
-            }
-          />
-        ))}
+          key={route.path}
+          path={route.path}
+          element={
+            route.path === "/dashboard/cosmetics" ? (
+              <CosmeticsDashboardPage role="Manager" />
+            ) : (
+              <PlaceholderPage label={route.label} />
+            )
+          }
+        />
+      ))}
 
         <Route path="*" element={<PlaceholderPage label="Page not found" />} />
       </Routes>
