@@ -1,4 +1,4 @@
-
+import CosmeticsDashboardPage from './pages/cosmetics/CosmeticsDashboard';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
@@ -80,9 +80,9 @@ function App() {
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--color-navy)]">
         <Routes>
           <Route
-            path="/dashboard/cosmetics"
-            element={<CosmeticsDashboard />}
-          />
+  path="/dashboard/cosmetics"
+  element={<CosmeticsDashboardPage role="Manager" />}
+/>
 
           {routes.map((route) => (
             <Route
