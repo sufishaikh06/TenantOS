@@ -33,3 +33,52 @@ button,
 a {
   font: inherit;
 }
+
+/* TENANTOS BRAND LOGO */
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.brand-logo-image {
+  width: 55px;
+  height: 55px;
+  object-fit: contain;
+  display: block;
+}
+
+.brand-logo-text {
+  font-size: 32px;
+  font-weight: 800;
+  color: white;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+
+/* Smaller logo */
+
+.brand-logo.small .brand-logo-image {
+  width: 42px;
+  height: 42px;
+}
+
+.brand-logo.small .brand-logo-text {
+  font-size: 25px;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+  .brand-logo-image {
+    width: 45px;
+    height: 45px;
+  }
+
+  .brand-logo-text {
+    font-size: 26px;
+  }
+}
