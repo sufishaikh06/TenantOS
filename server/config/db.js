@@ -1,15 +1,33 @@
 const mongoose = require('mongoose');
 
-async function connectMasterDb() {
-  const uri = process.env.MASTER_DB_URI;
+const connectMasterDB = async () => {
+  const masterUri = process.env.MASTER_DB_URI;
 
-  if (!uri) {
-    throw new Error('MASTER_DB_URI is not configured');
+  if (!masterUri) {
+    console.error('Fatal Error: MASTER_DB_URI is not defined in environment variables.');
+    process.exit(1);
   }
 
-  await mongoose.connect(uri);
-  console.log('Connected to MasterDB');
-  return mongoose.connection;
-}
+  mongoose.connection.on('connected', () => {
+    console.log('MasterDB connected successfully.');
+  });
 
-module.exports = connectMasterDb;
+  mongoose.connection.on('error', (err) => {
+    console.error(`MasterDB runtime connection error: ${err.message}`);
+  });
+
+  mongoose.connection.on('disconnected', () => {
+    console.warn('MasterDB disconnected.');
+  });
+
+  try {
+    await mongoose.connect(masterUri, {
+      serverSelectionTimeoutMS: 5000,
+    });
+  } catch (error) {
+    console.error(`MasterDB initial connection failed: ${error.message}`);
+    process.exit(1);
+  }
+};
+
+module.exports = connectMasterDB;
