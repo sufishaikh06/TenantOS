@@ -1,31 +1,29 @@
 import { motion } from "framer-motion";
 import "./LandingPage.css";
 import BrandLogo from "../../components/BrandLogo";
+import { Link } from "react-router-dom";
 
 const domains = [
   {
     title: "Food",
     description: "Manage restaurants, food delivery and daily operations with ease.",
-    image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=700&auto=format&fit=crop",
+    image: "/food-domain.png",
     alt: "Restaurant food and dining",
     className: "food-card",
-    icon: "🍴",
   },
   {
     title: "Cosmetic",
     description: "Discover skincare, beauty and personal care products in one place.",
-    image: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?w=700&auto=format&fit=crop",
+    image: "/cosmetic-domain.png",
     alt: "Skincare and beauty products",
     className: "cosmetic-card",
-    icon: "✧",
   },
   {
     title: "Education",
     description: "Manage schools, institutes and learning workflows seamlessly.",
-    image: "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=700&auto=format&fit=crop",
+    image: "/education-domain.png",
     alt: "Education and learning",
     className: "education-card",
-    icon: "🎓",
   },
 ];
 
@@ -162,13 +160,13 @@ function DashboardPreview() {
       </motion.div>
 
       <motion.div className="domain-floating food-floating" animate={{ y: [0, -9, 0], x: [0, 2, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /> 🍽 Food
+        <span className="floating-dot" /><img src="/food-domain.png" alt="" /> Food
       </motion.div>
       <motion.div className="domain-floating cosmetic-floating" animate={{ y: [0, 8, 0], x: [0, -2, 0] }} transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /> ✨ Cosmetic
+        <span className="floating-dot" /><img src="/cosmetic-domain.png" alt="" /> Cosmetic
       </motion.div>
       <motion.div className="domain-floating education-floating" animate={{ y: [0, -7, 0], x: [0, 2, 0] }} transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /> 🎓 Education
+        <span className="floating-dot" /><img src="/education-domain.png" alt="" /> Education
       </motion.div>
     </motion.div>
   );
@@ -177,28 +175,32 @@ function DashboardPreview() {
 function LandingPage() {
   return (
     <main className="tenantos-landing">
-      {/* HERO + NAVIGATION */}
-      <section className="hero-section" id="platform">
-        <span className="hero-light-beam beam-one" />
-        <span className="hero-light-beam beam-two" />
+      <header className="landing-header">
+  <nav className="landing-nav">
 
-        <header className="landing-header">
-          <nav className="landing-nav">
-        <a href="/" className="footer-logo">
-  <BrandLogo />
-</a>
-            <div className="nav-links">
-              <a href="#platform">Platform</a>
-              <a href="#solutions">Solutions⌄</a>
-              <a href="#features">Features</a>
-              <a href="#how-it-works">Resources⌄</a>
-            </div>
-            <div className="nav-actions">
-              <a href="/login" className="nav-login">Log In</a>
-              <a href="/select-domain" className="nav-get-started">Get Started <span>→</span></a>
-            </div>
-          </nav>
-        </header>
+    <Link to="/" className="footer-logo">
+      <BrandLogo />
+    </Link>
+
+    <div className="nav-links">
+      <a href="#platform">Platform</a>
+      <a href="#solutions">Solutions⌄</a>
+      <a href="#features">Features</a>
+      <a href="#how-it-works">Resources⌄</a>
+    </div>
+
+    <div className="nav-actions">
+      <Link to="/select-domain" className="nav-login">
+        Log In
+      </Link>
+
+      <Link to="/select-domain" className="nav-get-started">
+        Get Started →
+      </Link>
+    </div>
+
+  </nav>
+</header>
 
         <div className="hero-inner">
           <motion.div className="hero-content" initial="hidden" animate="visible" variants={fadeUp}>
@@ -206,13 +208,12 @@ function LandingPage() {
             <h1>One Platform.<span>Every Business Domain.</span></h1>
             <p>Manage Food, Cosmetic and Education workspaces securely under one powerful, multi-tenant platform.</p>
             <div className="hero-actions">
-              <a href="/select-domain" className="hero-primary">Get Started <span>→</span></a>
+              <Link to="/select-domain" className="hero-primary">Get Started <span>→</span></Link>
               <a href="#how-it-works" className="hero-secondary">▶ &nbsp; Explore Platform</a>
             </div>
           </motion.div>
           <DashboardPreview />
         </div>
-      </section>
 
       {/* WORKSPACES + COMMAND CENTER */}
       <section className="solutions-section" id="solutions">
@@ -233,7 +234,6 @@ function LandingPage() {
                 >
                   <div className="workspace-card-copy">
                     <div className="workspace-card-top">
-                      <span aria-hidden="true">{domain.icon}</span>
                       <h3>{domain.title}</h3>
                     </div>
                     <p>{domain.description}</p>
@@ -261,7 +261,7 @@ function LandingPage() {
               <div className="command-visual" aria-label="Illustrative TenantOS analytics dashboard">
                 <div className="command-preview-top">
                   <div className="command-preview-brand">
-                    <span className="preview-brand-mark">◈</span>
+                    <img src="/tenantos-logo.png" alt="" className="mini-brand-mark" />
                     <span>TenantOS Analytics</span>
                   </div>
                   <span className="preview-live"><i /> Live</span>
@@ -289,7 +289,9 @@ function LandingPage() {
               <motion.div className="feature-list" variants={stagger}>
                 {features.map((feature) => (
                   <motion.article className="feature-item" key={feature.title} variants={fadeUp}>
-                    <div className="feature-icon">{feature.icon}</div>
+                    <div className={`feature-icon ${feature.title === "Tenant Isolation" ? "feature-brand-icon" : ""}`}>
+                      {feature.title === "Tenant Isolation" ? <img src="/tenantos-logo.png" alt="" /> : feature.icon}
+                    </div>
                     <div className="feature-copy"><h3>{feature.title}</h3><p>{feature.description}</p></div>
                   </motion.article>
                 ))}
@@ -317,7 +319,7 @@ function LandingPage() {
       <footer className="landing-footer">
         <div className="footer-cta">
           <h2>Bring every business into one platform.</h2>
-          <a href="/select-domain" className="footer-button">Get Started Now <span>→</span></a>
+          <Link to="/select-domain" className="footer-button">Get Started Now <span>→</span></Link>
         </div>
         <div className="footer-bottom">
            <a href="/" className="footer-logo">

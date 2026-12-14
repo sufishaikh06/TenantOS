@@ -83,7 +83,7 @@ export default function OneCommandCenter() {
 
             <div className="dashboard-topbar">
               <div className="dashboard-brand">
-                <span className="brand-symbol">▱</span>
+                <img className="command-brand-logo" src="/tenantos-logo.png" alt="" />
                 TenantOS
               </div>
 
@@ -179,8 +179,8 @@ export default function OneCommandCenter() {
               }}
               transition={{ duration: 0.25 }}
             >
-              <div className="feature-icon">
-                {feature.icon}
+              <div className={`feature-icon ${feature.title === "Tenant Isolation" ? "feature-brand-icon" : ""}`}>
+                {feature.title === "Tenant Isolation" ? <img src="/tenantos-logo.png" alt="" /> : feature.icon}
               </div>
 
               <div className="feature-content">
