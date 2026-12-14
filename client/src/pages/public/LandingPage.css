@@ -2886,3 +2886,44 @@
     max-height: 55px;
   }
 }
+
+/* ===== Final responsive brand and domain-illustration refinements ===== */
+.tenantos-landing .landing-nav{position:relative;z-index:30;min-height:82px;gap:clamp(12px,2vw,28px)}
+.tenantos-landing .brand-logo{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.tenantos-landing .brand-logo-image{display:block;width:clamp(38px,3.5vw,54px);height:clamp(38px,3.5vw,54px);object-fit:contain}
+.tenantos-landing .brand-logo-text{color:#fff;font-size:clamp(20px,1.8vw,27px);font-weight:850;letter-spacing:-.8px}
+.tenantos-landing .nav-actions{position:relative;z-index:35;display:flex;align-items:center;gap:12px;flex-shrink:0}
+.tenantos-landing .nav-login,.tenantos-landing .nav-get-started{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 19px;border-radius:30px;text-decoration:none;font-size:13px;font-weight:800;white-space:nowrap;transition:transform .2s,background .2s,box-shadow .2s}
+.tenantos-landing .nav-login{color:#f4fbff;border:1px solid rgba(194,233,255,.72);background:rgba(255,255,255,.07)}
+.tenantos-landing .nav-login:hover{background:rgba(255,255,255,.16);transform:translateY(-1px)}
+.tenantos-landing .nav-get-started{color:#10375f;border:1px solid #c8f1ff;background:linear-gradient(110deg,#e6f9ff,#82dcfa);box-shadow:0 8px 22px rgba(68,193,245,.22)}
+.tenantos-landing .nav-get-started:hover{transform:translateY(-2px);box-shadow:0 12px 25px rgba(68,193,245,.32)}
+.tenantos-landing .domain-floating{display:flex;align-items:center;gap:9px;min-height:58px}
+.tenantos-landing .domain-floating img{width:39px;height:36px;object-fit:contain;display:block;filter:drop-shadow(0 4px 7px rgba(0,20,45,.22))}
+.tenantos-landing .workspace-grid{align-items:stretch}
+.tenantos-landing .workspace-card{grid-template-columns:minmax(0,1fr) minmax(120px,1.12fr);min-height:250px;padding:20px;gap:14px}
+.tenantos-landing .workspace-card-top{margin:0 0 10px}
+.tenantos-landing .workspace-card-top>span{display:none}
+.tenantos-landing .workspace-card h3{font-size:clamp(18px,1.45vw,23px);overflow-wrap:normal}
+.tenantos-landing .workspace-card>.workspace-card-copy>p{font-size:clamp(12px,.95vw,14px);line-height:1.55}
+.tenantos-landing .workspace-image-wrap{height:clamp(170px,15vw,218px);border-radius:18px;background:rgba(255,255,255,.4)}
+.tenantos-landing .workspace-card .product-art{object-fit:contain;padding:5px;background:transparent}
+.tenantos-landing .workspace-card:hover .product-art{transform:scale(1.045)}
+.tenantos-landing .mini-brand-mark{width:27px;height:27px;object-fit:contain;display:block;filter:drop-shadow(0 3px 5px rgba(21,94,145,.16))}
+.tenantos-landing .command-preview-brand{gap:9px;font-size:13px}
+.tenantos-landing .feature-brand-icon img{width:27px;height:27px;object-fit:contain;display:block}
+.tenantos-landing .feature-brand-icon{background:linear-gradient(145deg,#e6f7ff,#c5e9fb)}
+.tenantos-landing .workflow-section{min-height:170px;padding:28px clamp(24px,3vw,42px);gap:24px;align-items:center}
+.tenantos-landing .workflow-title h2{font-size:clamp(24px,2vw,32px);line-height:1.04}
+.tenantos-landing .workflow-steps{gap:16px;align-items:stretch}
+.tenantos-landing .workflow-item{min-height:100px;padding:18px 16px;gap:14px;border-radius:20px}
+.tenantos-landing .workflow-icon{width:54px;height:54px;flex:0 0 54px;font-size:20px}
+.tenantos-landing .workflow-text h3{font-size:clamp(14px,1.05vw,17px);line-height:1.25}
+.tenantos-landing .workflow-text p{font-size:clamp(11px,.85vw,13px);line-height:1.45}
+.tenantos-landing .workflow-arrow{font-size:22px}
+@media(max-width:1100px){.tenantos-landing .workspace-card{min-height:225px}.tenantos-landing .workflow-section{grid-template-columns:1fr;min-height:0}.tenantos-landing .workflow-title{text-align:center}.tenantos-landing .workflow-title>span{margin:12px auto 0}}
+@media(max-width:768px){.tenantos-landing .landing-nav{min-height:70px;width:calc(100% - 30px)}.tenantos-landing .nav-links{top:70px}.tenantos-landing .nav-actions{top:265px}.tenantos-landing .nav-actions a{width:100%;max-width:220px}.tenantos-landing .workspace-grid{grid-template-columns:1fr;max-width:520px}.tenantos-landing .workspace-card{min-height:205px;grid-template-columns:minmax(0,1fr) minmax(130px,.9fr)}.tenantos-landing .workspace-image-wrap{height:170px}.tenantos-landing .domain-floating img{width:30px;height:29px}.tenantos-landing .workflow-section{padding:24px 18px}.tenantos-landing .workflow-steps{grid-template-columns:1fr;gap:12px}.tenantos-landing .workflow-item{min-height:88px;max-width:100%}.tenantos-landing .workflow-arrow{display:none}}
+@media(max-width:480px){.tenantos-landing .brand-logo-image{width:35px;height:35px}.tenantos-landing .brand-logo-text{font-size:19px}.tenantos-landing .workspace-card{grid-template-columns:minmax(0,1fr) 120px;padding:14px;min-height:185px}.tenantos-landing .workspace-card h3{font-size:17px}.tenantos-landing .workspace-card>.workspace-card-copy>p{font-size:11px}.tenantos-landing .workspace-image-wrap{height:145px}.tenantos-landing .workflow-item{padding:14px}.tenantos-landing .workflow-icon{width:46px;height:46px;flex-basis:46px}}
+
+@media(max-width:768px){.tenantos-landing .nav-actions{display:flex;position:static;flex-direction:row;align-items:center;justify-content:flex-end;width:auto;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;gap:7px}.tenantos-landing .nav-actions a{width:auto;max-width:none;min-height:36px;padding:8px 12px;font-size:11px}.tenantos-landing .nav-links{display:none}}
+@media(max-width:390px){.tenantos-landing .nav-actions a{padding:7px 9px;font-size:10px}.tenantos-landing .landing-nav{gap:6px}}

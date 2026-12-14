@@ -1,0 +1,12 @@
+.login-ocean{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;background:radial-gradient(ellipse at 12% 8%,rgba(118,190,245,.22),transparent 38%),radial-gradient(ellipse at 92% 72%,rgba(81,160,224,.20),transparent 38%)}
+.ocean-waves{position:absolute;left:-8%;bottom:-8%;width:116%;height:min(66vh,560px);min-height:300px;overflow:visible}
+.wave-shape{transform-origin:center;animation:waveDrift 13s ease-in-out infinite alternate}
+.wave-mid{animation-duration:17s;animation-delay:-5s}
+.wave-light{animation-duration:20s;animation-delay:-8s}
+.wave-ridge{fill:none;stroke:rgba(114,190,243,.36);stroke-width:2;vector-effect:non-scaling-stroke;animation:ridgeDrift 15s ease-in-out infinite alternate}
+.ridge-two{stroke:rgba(214,244,255,.62);stroke-width:2.4;animation-duration:19s;animation-delay:-7s}
+.ocean-glow{position:absolute;width:42vw;height:42vw;max-width:560px;max-height:560px;border-radius:50%;filter:blur(60px);opacity:.25;background:#8bcfff}
+.ocean-glow-one{left:-18%;bottom:0}.ocean-glow-two{right:-15%;bottom:-8%;background:#5da8e8;opacity:.2}
+@keyframes waveDrift{from{transform:translate3d(-2.5%,0,0) scaleY(.96)}to{transform:translate3d(2.5%,-13px,0) scaleY(1.04)}}
+@keyframes ridgeDrift{from{transform:translateX(-2%)}to{transform:translateX(2%)}}
+@media(prefers-reduced-motion:reduce){.wave-shape,.wave-ridge{animation:none}}

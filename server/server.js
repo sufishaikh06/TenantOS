@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const connectMasterDB = require('./config/db');
+const { resolveTenant } = require('./middleware/tenantResolver');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -14,6 +15,19 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     service: 'TenantOS Master API',
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/tenant/public-config', resolveTenant, (req, res) => {
+  const { name, subdomain, domain, theme } = req.tenant;
+  res.status(200).json({
+    success: true,
+    tenant: {
+      name,
+      subdomain,
+      domain,
+      theme,
+    },
   });
 });
 
