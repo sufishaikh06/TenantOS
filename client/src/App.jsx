@@ -1,6 +1,9 @@
+
+import React from "react";
 import {
   BrowserRouter,
   Link,
+  Navigate,
   Route,
   Routes,
   useLocation,
@@ -8,35 +11,32 @@ import {
 
 import LandingPage from "./pages/public/LandingPage.jsx";
 import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
-
-const appRoutes = [
-  { path: "/login", label: "Login" },
-  { path: "/dashboard/food", label: "Food dashboard" },
-  { path: "/dashboard/cosmetics", label: "Cosmetics dashboard" },
-  { path: "/dashboard/education", label: "Education dashboard" },
-];
+import LoginPage from "./pages/login/LoginPage.jsx";
 
 function PlaceholderPage({ label }) {
   const location = useLocation();
   const selectedDomain = location.state?.domainName;
 
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-5xl items-center justify-center px-6 py-16">
-      <section className="w-full rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <h1 className="text-4xl font-bold text-slate-900">{label}</h1>
+    <main className="min-h-screen flex items-center justify-center p-6">
+      <section className="bg-white rounded-2xl shadow-xl p-10 text-center max-w-xl w-full">
+        <h1 className="text-3xl font-bold">{label}</h1>
+
         {selectedDomain && (
-          <p className="mt-3 text-sm text-blue-700">
-            Selected workspace: {selectedDomain}
+          <p className="mt-3 text-blue-700">
+            Workspace: {selectedDomain}
           </p>
         )}
-        <p className="mt-4 text-slate-600">
-          This route is ready for the next phase of TenantOS.
+
+        <p className="mt-4 text-gray-600">
+          This dashboard is under development.
         </p>
+
         <Link
           to="/select-domain"
-          className="mt-6 inline-flex rounded-full bg-blue-700 px-6 py-3 font-semibold text-white transition hover:bg-blue-800"
+          className="inline-block mt-6 bg-blue-700 text-white px-6 py-3 rounded-full"
         >
-          Change domain
+          Change Domain
         </Link>
       </section>
     </main>
@@ -45,45 +45,68 @@ function PlaceholderPage({ label }) {
 
 function AppContent() {
   const location = useLocation();
-  const isLandingPage = location.pathname === "/";
-  const isDomainSelectionPage = location.pathname === "/select-domain";
+
+  const hideHeader =
+    location.pathname === "/" ||
+    location.pathname === "/select-domain" ||
+    location.pathname.startsWith("/login/");
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--color-navy)]">
-      {!isLandingPage && !isDomainSelectionPage && (
-        <header className="border-b border-slate-200 bg-white">
-          <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-6 py-4">
-            <Link className="mr-auto text-xl font-bold" to="/">
+    <div className="min-h-screen">
+
+      {!hideHeader && (
+        <header className="bg-white border-b px-6 py-4">
+          <nav className="max-w-7xl mx-auto flex justify-between items-center">
+            <Link to="/" className="text-2xl font-bold">
               TenantOS
             </Link>
 
-            {appRoutes.map((route) => (
-              <Link
-                className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-slate-100"
-                key={route.path}
-                to={route.path}
-              >
-                {route.label}
-              </Link>
-            ))}
+            <Link to="/select-domain">
+              Change Domain
+            </Link>
           </nav>
         </header>
       )}
 
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/select-domain" element={<DomainSelectionPage />} />
 
-        {appRoutes.map((route) => (
-          <Route
-            key={route.path}
-            path={route.path}
-            element={<PlaceholderPage label={route.label} />}
-          />
-        ))}
+        <Route
+          path="/select-domain"
+          element={<DomainSelectionPage />}
+        />
 
-        <Route path="*" element={<PlaceholderPage label="Page not found" />} />
+        <Route
+          path="/login"
+          element={<Navigate to="/select-domain" replace />}
+        />
+
+        <Route
+          path="/login/:domain"
+          element={<LoginPage />}
+        />
+
+        <Route
+          path="/dashboard/food"
+          element={<PlaceholderPage label="Food Dashboard" />}
+        />
+
+        <Route
+          path="/dashboard/cosmetics"
+          element={<PlaceholderPage label="Cosmetics Dashboard" />}
+        />
+
+        <Route
+          path="/dashboard/education"
+          element={<PlaceholderPage label="Education Dashboard" />}
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
+
     </div>
   );
 }

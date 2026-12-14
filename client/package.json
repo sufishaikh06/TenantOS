@@ -12,10 +12,10 @@
     "@tailwindcss/vite": "latest",
     "axios": "latest",
     "framer-motion": "^15.0.2",
-    "lucide-react": "latest",
+    "lucide-react": "^1.91.0",
     "react": "latest",
     "react-dom": "latest",
-    "react-router-dom": "latest",
+    "react-router-dom": "^7.18.7",
     "tailwindcss": "latest"
   },
   "devDependencies": {

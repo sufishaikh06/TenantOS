@@ -1,20 +1,10 @@
-
 import React from "react";
 
-function BrandLogo({ className = "" }) {
+export default function BrandLogo({ className = "" }) {
   return (
-    <div className={`brand-logo ${className}`}>
-      <img
-        src="/tenantos-logo.png"
-        alt="TenantOS Logo"
-        className="brand-logo-icon"
-      />
-
-      <span className="brand-logo-text">
-        TenantOS
-      </span>
-    </div>
+    <span className={`brand-logo ${className}`}>
+      <img src="/tenantos-logo.png" alt="" className="brand-logo-image" />
+      <span className="brand-logo-text">TenantOS</span>
+    </span>
   );
 }
-
-export default BrandLogo;
