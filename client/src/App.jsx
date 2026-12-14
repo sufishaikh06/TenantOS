@@ -9,9 +9,19 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import LandingPage from "./pages/public/LandingPage.jsx";
+import Navbar from "./components/Navbar";
+import Sidebar from "./components/Sidebar";
+import CosmeticsDashboardPage from "./pages/cosmetics/CosmeticsDashboard";
 import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
+import LandingPage from "./pages/public/LandingPage.jsx";
 import LoginPage from "./pages/login/LoginPage.jsx";
+
+const appRoutes = [
+  { path: "/login", label: "Login" },
+  { path: "/dashboard/food", label: "Food dashboard" },
+  { path: "/dashboard/cosmetics", label: "Cosmetics dashboard" },
+  { path: "/dashboard/education", label: "Education dashboard" },
+];
 
 function PlaceholderPage({ label }) {
   const location = useLocation();
@@ -28,7 +38,7 @@ function PlaceholderPage({ label }) {
           </p>
         )}
 
-        <p className="mt-4 text-gray-600">
+        <p className="mt-4 text-slate-600">
           This dashboard is under development.
         </p>
 
@@ -49,11 +59,11 @@ function AppContent() {
   const hideHeader =
     location.pathname === "/" ||
     location.pathname === "/select-domain" ||
-    location.pathname.startsWith("/login/");
+    location.pathname.startsWith("/login/") ||
+    location.pathname === "/dashboard/cosmetics";
 
   return (
-    <div className="min-h-screen">
-
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--color-navy)]">
       {!hideHeader && (
         <header className="bg-white border-b px-6 py-4">
           <nav className="max-w-7xl mx-auto flex justify-between items-center">
@@ -93,7 +103,7 @@ function AppContent() {
 
         <Route
           path="/dashboard/cosmetics"
-          element={<PlaceholderPage label="Cosmetics Dashboard" />}
+          element={<CosmeticsDashboardPage role="Manager" />}
         />
 
         <Route
@@ -106,7 +116,6 @@ function AppContent() {
           element={<Navigate to="/" replace />}
         />
       </Routes>
-
     </div>
   );
 }
