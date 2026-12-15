@@ -1,34 +1,38 @@
 import { motion } from "framer-motion";
 import "./LandingPage.css";
 import BrandLogo from "../../components/BrandLogo";
+import ThemeToggle from "../../components/ThemeToggle";
 import { Link } from "react-router-dom";
 
 const domains = [
   {
     title: "Food",
     description: "Manage restaurants, food delivery and daily operations with ease.",
-    image: "/food-domain.png",
+    image: "/domain-images/food.webp",
     alt: "Restaurant food and dining",
     className: "food-card",
+    icon: "🍴",
   },
   {
     title: "Cosmetic",
     description: "Discover skincare, beauty and personal care products in one place.",
-    image: "/cosmetic-domain.png",
+    image: "/domain-images/cosmetic.webp",
     alt: "Skincare and beauty products",
     className: "cosmetic-card",
+    icon: "✧",
   },
   {
     title: "Education",
     description: "Manage schools, institutes and learning workflows seamlessly.",
-    image: "/education-domain.png",
+    image: "/domain-images/education.webp",
     alt: "Education and learning",
     className: "education-card",
+    icon: "🎓",
   },
 ];
 
 const features = [
-  { title: "Tenant Isolation", description: "Keep each business's data separate, private and secure.", icon: "◈" },
+  { title: "Tenant Isolation", description: "Keep each business's data separate, private and secure.", image: "/tenantos-logo.png" },
   { title: "White-label Branding", description: "Deliver a unique branded experience for every tenant.", icon: "✧" },
   { title: "Role-based Access", description: "Manage permissions with flexible role-level controls.", icon: "♙" },
   { title: "Metered API Billing", description: "Track and manage API usage with metered billing.", icon: "⌘" },
@@ -160,13 +164,13 @@ function DashboardPreview() {
       </motion.div>
 
       <motion.div className="domain-floating food-floating" animate={{ y: [0, -9, 0], x: [0, 2, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /><img src="/food-domain.png" alt="" /> Food
+        <img className="floating-domain-image" src="/domain-images/food.webp" alt="" /> Food
       </motion.div>
       <motion.div className="domain-floating cosmetic-floating" animate={{ y: [0, 8, 0], x: [0, -2, 0] }} transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /><img src="/cosmetic-domain.png" alt="" /> Cosmetic
+        <img className="floating-domain-image" src="/domain-images/cosmetic.webp" alt="" /> Cosmetic
       </motion.div>
       <motion.div className="domain-floating education-floating" animate={{ y: [0, -7, 0], x: [0, 2, 0] }} transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}>
-        <span className="floating-dot" /><img src="/education-domain.png" alt="" /> Education
+        <img className="floating-domain-image" src="/domain-images/education.webp" alt="" /> Education
       </motion.div>
     </motion.div>
   );
@@ -175,6 +179,14 @@ function DashboardPreview() {
 function LandingPage() {
   return (
     <main className="tenantos-landing">
+      <div className="page-atmosphere" aria-hidden="true">
+        <span className="atmosphere-orb orb-a" />
+        <span className="atmosphere-orb orb-b" />
+        <span className="atmosphere-orb orb-c" />
+        <span className="atmosphere-wave wave-a" />
+        <span className="atmosphere-wave wave-b" />
+      </div>
+      <section className="hero-section" id="platform">
       <header className="landing-header">
   <nav className="landing-nav">
 
@@ -190,13 +202,14 @@ function LandingPage() {
     </div>
 
     <div className="nav-actions">
-      <Link to="/select-domain" className="nav-login">
+      <Link to="/select-domain" className="login-button">
         Log In
       </Link>
 
-      <Link to="/select-domain" className="nav-get-started">
+      <Link to="/select-domain" className="get-started-button">
         Get Started →
       </Link>
+      <ThemeToggle />
     </div>
 
   </nav>
@@ -208,12 +221,13 @@ function LandingPage() {
             <h1>One Platform.<span>Every Business Domain.</span></h1>
             <p>Manage Food, Cosmetic and Education workspaces securely under one powerful, multi-tenant platform.</p>
             <div className="hero-actions">
-              <Link to="/select-domain" className="hero-primary">Get Started <span>→</span></Link>
+              <a href="/select-domain" className="hero-primary">Get Started <span>→</span></a>
               <a href="#how-it-works" className="hero-secondary">▶ &nbsp; Explore Platform</a>
             </div>
           </motion.div>
           <DashboardPreview />
         </div>
+      </section>
 
       {/* WORKSPACES + COMMAND CENTER */}
       <section className="solutions-section" id="solutions">
@@ -239,14 +253,24 @@ function LandingPage() {
                     <p>{domain.description}</p>
                   </div>
 
-                  <div className="workspace-image-wrap">
+                  <motion.div
+                    className={`workspace-image-wrap ${domain.className}-art`}
+                    animate={{ y: [0, -10, 0], rotate: [0, 1.2, 0, -1.2, 0] }}
+                    transition={{
+                      duration: domain.title === "Food" ? 4.8 : domain.title === "Cosmetic" ? 5.4 : 5.1,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                      delay: domain.title === "Food" ? 0 : domain.title === "Cosmetic" ? 0.7 : 1.2,
+                    }}
+                    whileHover={{ y: -12, scale: 1.045, transition: { duration: 0.25 } }}
+                  >
                     <img
                       className="product-art"
                       src={domain.image}
                       alt={domain.alt}
                       loading="lazy"
                     />
-                  </div>
+                  </motion.div>
                 </motion.article>
               ))}
             </motion.div>
@@ -261,7 +285,7 @@ function LandingPage() {
               <div className="command-visual" aria-label="Illustrative TenantOS analytics dashboard">
                 <div className="command-preview-top">
                   <div className="command-preview-brand">
-                    <img src="/tenantos-logo.png" alt="" className="mini-brand-mark" />
+                    <img className="preview-brand-mark" src="/tenantos-logo.png" alt="" />
                     <span>TenantOS Analytics</span>
                   </div>
                   <span className="preview-live"><i /> Live</span>
@@ -289,9 +313,7 @@ function LandingPage() {
               <motion.div className="feature-list" variants={stagger}>
                 {features.map((feature) => (
                   <motion.article className="feature-item" key={feature.title} variants={fadeUp}>
-                    <div className={`feature-icon ${feature.title === "Tenant Isolation" ? "feature-brand-icon" : ""}`}>
-                      {feature.title === "Tenant Isolation" ? <img src="/tenantos-logo.png" alt="" /> : feature.icon}
-                    </div>
+                    <div className="feature-icon">{feature.image ? <img src={feature.image} alt="" /> : feature.icon}</div>
                     <div className="feature-copy"><h3>{feature.title}</h3><p>{feature.description}</p></div>
                   </motion.article>
                 ))}
@@ -303,33 +325,75 @@ function LandingPage() {
 
       {/* HOW IT WORKS */}
       <section className="workflow-section" id="how-it-works">
-        <div className="workflow-title"><h2>How TenantOS<br />Works</h2><span /></div>
-        <motion.div className="workflow-steps" variants={stagger} initial="hidden" whileInView="visible" viewport={{ once: true }}>
+        <motion.div
+          className="workflow-heading"
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.3 }}
+          variants={fadeUp}
+        >
+          <span className="workflow-eyebrow">A SIMPLE, SECURE SETUP</span>
+          <h2>How TenantOS works</h2>
+          <p>From choosing your business domain to managing growth — everything happens in one connected workspace.</p>
+        </motion.div>
+
+        <motion.div
+          className="workflow-steps"
+          variants={stagger}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.25 }}
+        >
           {steps.map((step, index) => (
-            <motion.div className="workflow-item" key={step.title} variants={fadeUp}>
-              <div className="workflow-icon">{step.icon}</div>
-              <div className="workflow-text"><h3>{step.title}</h3><p>{step.description}</p></div>
-              {index !== steps.length - 1 && <span className="workflow-arrow">→</span>}
-            </motion.div>
+            <motion.article className="workflow-item" key={step.title} variants={fadeUp}>
+              <div className="workflow-step-top">
+                <span className="workflow-number">0{index + 1}</span>
+                <span className="workflow-icon">{step.icon}</span>
+              </div>
+              <div className="workflow-text">
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </div>
+              <span className="workflow-progress" aria-hidden="true"><i /></span>
+            </motion.article>
           ))}
         </motion.div>
       </section>
 
       {/* FOOTER */}
       <footer className="landing-footer">
-        <div className="footer-cta">
-          <h2>Bring every business into one platform.</h2>
-          <Link to="/select-domain" className="footer-button">Get Started Now <span>→</span></Link>
-        </div>
-        <div className="footer-bottom">
-           <a href="/" className="footer-logo">
-  <BrandLogo />
-</a>
-          <span className="footer-divider" />
-          <div className="footer-links">
-            <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#features">Features</a><a href="#how-it-works">Resources</a>
+        <div className="footer-inner">
+          <div className="footer-cta">
+            <div className="footer-cta-copy">
+              <span className="footer-eyebrow">YOUR BUSINESS, ONE PLATFORM</span>
+              <h2>Bring every business into one platform.</h2>
+              <p>One secure workspace to manage, connect and grow every domain.</p>
+            </div>
+            <Link to="/select-domain" className="footer-button">
+              Get Started Now <span aria-hidden="true">→</span>
+            </Link>
           </div>
-          <div className="footer-social"><span>in</span><span>◉</span><span>▶</span></div>
+
+          <div className="footer-bottom">
+            <div className="footer-brand-block">
+              <Link to="/" className="footer-logo" aria-label="TenantOS home">
+                <BrandLogo />
+              </Link>
+              <p>One platform. Every business domain.</p>
+            </div>
+
+            <nav className="footer-links" aria-label="Footer navigation">
+              <a href="#platform">Platform</a>
+              <a href="#solutions">Solutions</a>
+              <a href="#features">Features</a>
+              <a href="#how-it-works">How it works</a>
+            </nav>
+
+            <div className="footer-copyright">
+              <span>© 2026 TenantOS</span>
+              <span>Built for growing businesses.</span>
+            </div>
+          </div>
         </div>
       </footer>
     </main>

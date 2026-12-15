@@ -12,73 +12,48 @@
   --color-primary-hover: #355982;
   --color-accent: #4D79A8;
   --bg-canvas: #F3F8FD;
-  font-family: Georgia, 'Times New Roman', serif;
+  /* Shared site-wide font: use the landing page font on every route. */
+  --font-family-base: Arial, Helvetica, sans-serif;
+  font-family: var(--font-family-base);
   color: var(--color-navy);
   background: var(--bg-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-button,
-a {
-  font: inherit;
-}
-
-/* TENANTOS BRAND LOGO */
-
-.brand-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-  text-decoration: none;
-}
-
-.brand-logo-image {
-  width: 55px;
-  height: 55px;
-  object-fit: contain;
-  display: block;
-}
-
-.brand-logo-text {
-  font-size: 32px;
-  font-weight: 800;
-  color: white;
-  letter-spacing: -1px;
-  white-space: nowrap;
-}
-
-/* Smaller logo */
-
-.brand-logo.small .brand-logo-image {
-  width: 42px;
-  height: 42px;
-}
-
-.brand-logo.small .brand-logo-text {
-  font-size: 25px;
-}
-
-/* Responsive */
-
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; min-height: 100vh; font-family: var(--font-family-base); }
+button, input, a { font: inherit; }
+button { cursor: pointer; }
+.brand-logo { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; text-decoration: none; }
+.brand-logo-icon { width: 48px; height: 48px; object-fit: contain; display: block; }
+.brand-logo-text { font-size: 28px; font-weight: 800; color: inherit; letter-spacing: -1px; white-space: nowrap; }
+.brand-logo.small .brand-logo-icon { width: 38px; height: 38px; }
+.brand-logo.small .brand-logo-text { font-size: 23px; }
 @media (max-width: 768px) {
-  .brand-logo-image {
-    width: 45px;
-    height: 45px;
-  }
+  .brand-logo-icon { width: 40px; height: 40px; }
+  .brand-logo-text { font-size: 24px; }
+}
 
-  .brand-logo-text {
-    font-size: 26px;
-  }
+/* TenantOS theme tokens shared by every page. */
+:root {
+  color-scheme: light;
+  --surface-page: #F3F8FD;
+  --surface-card: #FFFFFF;
+  --surface-soft: #EAF3FB;
+  --text-primary: #223A5E;
+  --text-secondary: #526B87;
+  --border-soft: #D0E1F2;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-page: #101D30;
+  --surface-card: #192B43;
+  --surface-soft: #223A5E;
+  --text-primary: #F3F8FD;
+  --text-secondary: #B7C9DD;
+  --border-soft: rgba(159,192,227,.25);
+  background: var(--surface-page);
+  color: var(--text-primary);
 }

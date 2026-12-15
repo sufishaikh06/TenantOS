@@ -10,7 +10,7 @@ const sectionVariants = {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.9,
+      duration: 0.7,
       ease: "easeOut",
     },
   },
@@ -28,7 +28,7 @@ export default function AnimatedSection({
       whileInView="visible"
       viewport={{
         once: true,
-        amount: 0.20,
+        amount: 0.15,
       }}
     >
       {children}
