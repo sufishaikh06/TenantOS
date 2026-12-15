@@ -1,67 +1,58 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowRight, Check } from "lucide-react";
-import BrandLogo from "../../components/BrandLogo";
 import "./DomainSelectionPage.css";
+import ThemeToggle from "../../components/ThemeToggle.jsx";
 
 const domains = [
-  { id: "food", name: "Food", description: "Restaurants, Cafes & Food Delivery", image: "/food-domain.png", alt: "Illustration of a restaurant" },
-  { id: "cosmetics", name: "Cosmetic", description: "Beauty, Skincare & Retail", image: "/cosmetic-domain.png", alt: "Illustration of skincare and cosmetic products" },
-  { id: "education", name: "Education", description: "Schools, Institutes & E-Learning", image: "/education-domain.png", alt: "Illustration of graduation cap, books and diploma" },
+  { id: "food", name: "Food", description: "Restaurants, cafes and food delivery", image: "/domain-images/food.webp", alt: "Food domain restaurant illustration" },
+  { id: "cosmetics", name: "Cosmetic", description: "Beauty, skincare and personal care", image: "/domain-images/cosmetic.webp", alt: "Cosmetic domain skincare illustration" },
+  { id: "education", name: "Education", description: "Schools, institutes and e-learning", image: "/domain-images/education.webp", alt: "Education domain graduation illustration" },
 ];
 
 export default function DomainSelectionPage() {
   const [selectedDomain, setSelectedDomain] = useState("");
   const navigate = useNavigate();
-
-  const handleContinue = () => {
-    if (selectedDomain) navigate(`/login/${selectedDomain}`);
-  };
+  const selected = domains.find((item) => item.id === selectedDomain);
 
   return (
     <main className="domain-page">
-      <div className="domain-page-glow domain-page-glow-one" aria-hidden="true" />
-      <div className="domain-page-glow domain-page-glow-two" aria-hidden="true" />
       <header className="domain-header">
-        <Link to="/" className="domain-brand"><BrandLogo /></Link>
-        <span className="domain-header-label">TENANTOS WORKSPACE SETUP</span>
+        <Link to="/" className="domain-brand"><img src="/tenantos-logo.png" alt="TenantOS" /></Link>
+        <div className="domain-header-actions">
+          <span>TENANTOS WORKSPACE SETUP</span>
+          <ThemeToggle />
+        </div>
       </header>
 
       <section className="domain-content">
-        <div className="domain-heading-kicker">CHOOSE YOUR WORKSPACE</div>
+        <p className="domain-eyebrow">YOUR WORKSPACE STARTS HERE</p>
         <h1>Choose Your Business Domain</h1>
         <p className="domain-subtitle">Select the workspace that best fits the way your business works.</p>
 
         <div className="domain-grid">
           {domains.map((domain) => {
-            const selected = selectedDomain === domain.id;
+            const active = selectedDomain === domain.id;
             return (
-              <button
-                type="button"
-                key={domain.id}
-                className={`domain-card ${selected ? "selected" : ""}`}
+              <button type="button" key={domain.id}
+                className={`domain-card ${active ? "selected" : ""}`}
                 onClick={() => setSelectedDomain(domain.id)}
-                aria-pressed={selected}
-              >
-                <span className="domain-radio" aria-hidden="true">{selected && <Check size={15} strokeWidth={3} />}</span>
-                <span className="domain-image-wrap"><img src={domain.image} alt={domain.alt} className="domain-image" /></span>
-                <span className="domain-card-copy">
-                  <strong>{domain.name}</strong>
-                  <span>{domain.description}</span>
-                </span>
-                {selected && <span className="domain-selected-chip">Selected</span>}
+                aria-pressed={active}>
+                <span className="domain-radio" aria-hidden="true">{active ? "✓" : ""}</span>
+                <span className="domain-image-frame"><img src={domain.image} alt={domain.alt} className="domain-image" /></span>
+                <h2>{domain.name}</h2>
+                <p>{domain.description}</p>
+                <span className="domain-select-note">{active ? "Selected workspace" : "Select workspace"}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="domain-continue-wrap">
-          <button className="domain-continue" type="button" onClick={handleContinue} disabled={!selectedDomain}>
-            Continue <ArrowRight size={19} />
-          </button>
-          <p>{selectedDomain ? `You selected ${domains.find((item) => item.id === selectedDomain)?.name}. Continue to your workspace login.` : "Select a workspace to continue. You can change your selection later."}</p>
-        </div>
+        <button className="domain-continue" onClick={() => selected && navigate(`/login/${selected.id}`, { state: { domainName: selected.name } })} disabled={!selectedDomain}>
+          Continue <span aria-hidden="true">→</span>
+        </button>
+        <p className="domain-hint">{selected ? `${selected.name} selected. You can change your selection later.` : "Select a workspace to continue."}</p>
       </section>
+
       <footer className="domain-footer">© TenantOS <span>•</span> Secure multi-domain workspace</footer>
     </main>
   );
