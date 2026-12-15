@@ -5,6 +5,7 @@ import {
 import LandingPage from "./pages/public/LandingPage.jsx";
 import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
 import LoginPage from "./pages/login/LoginPage.jsx";
+import EducationDashboard from "./pages/education/EducationDashboard";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 
 function PlaceholderPage({ label }) {
@@ -43,7 +44,7 @@ function AppContent() {
         <Route path="/login/:domain" element={<LoginPage />} />
         <Route path="/dashboard/food" element={<PlaceholderPage label="Food Dashboard" />} />
         <Route path="/dashboard/cosmetics" element={<PlaceholderPage label="Cosmetics Dashboard" />} />
-        <Route path="/dashboard/education" element={<PlaceholderPage label="Education Dashboard" />} />
+        <Route path="/dashboard/education" element={<EducationDashboard />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
