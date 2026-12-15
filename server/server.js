@@ -3,12 +3,13 @@ const express = require('express');
 const cors = require('cors');
 const connectMasterDB = require('./config/db');
 const { resolveTenant } = require('./middleware/tenantResolver');
-
+const workspaceRoutes = require('./routes/workspaceRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+app.use('/api/workspace', resolveTenant, workspaceRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({
