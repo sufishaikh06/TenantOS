@@ -6,10 +6,8 @@
 //   POST /api/auth/login     -> returns a JWT
 //   GET  /api/auth/me        -> returns the logged-in user (needs a token)
 //
-// Needs Sufi's tenantResolver middleware to run BEFORE this router, so that
-// req.tenantDb (the tenant's own database connection) is available:
-//   app.use(tenantResolver);
-//   app.use('/api/auth', authRoutes);
+// Needs the tenantResolver middleware to run BEFORE this router, so that
+// req.tenantDb (the tenant's own database connection) is available.
 //
 // Needs these environment variables (see .env.example):
 //   JWT_SECRET      a long random string
@@ -31,6 +29,11 @@ function tenantName(req) {
   return req.tenant && req.tenant.subdomain ? req.tenant.subdomain : null;
 }
 
+// Database id of the current tenant (used by the cross-tenant check).
+function tenantId(req) {
+  return req.tenant && req.tenant._id ? String(req.tenant._id) : null;
+}
+
 function signToken(user, req) {
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET is not set in the environment');
@@ -40,7 +43,8 @@ function signToken(user, req) {
       id: user._id,
       role: user.role,
       outletId: user.outletId,
-      tenant: tenantName(req), // lets the cross-tenant check compare tokens
+      tenantId: tenantId(req),
+      tenant: tenantName(req),
     },
     process.env.JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
@@ -53,9 +57,14 @@ function readToken(req) {
   if (!header.startsWith('Bearer ')) return null;
   try {
     const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+
     // A token from one tenant must never work on another tenant.
-    const current = tenantName(req);
-    if (current && payload.tenant && payload.tenant !== current) return null;
+    const currentName = tenantName(req);
+    if (currentName && payload.tenant && payload.tenant !== currentName) return null;
+
+    const currentId = tenantId(req);
+    if (currentId && payload.tenantId && payload.tenantId !== currentId) return null;
+
     return payload;
   } catch (err) {
     return null;
