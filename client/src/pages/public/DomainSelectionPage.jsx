@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import "./DomainSelectionPage.css";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
+import { storeSelectedBusinessDomain } from "../../api.js";
 
 const domains = [
   { id: "food", name: "Food", description: "Restaurants, cafes and food delivery", image: "/domain-images/food.webp", alt: "Food domain restaurant illustration" },
@@ -47,7 +48,11 @@ export default function DomainSelectionPage() {
           })}
         </div>
 
-        <button className="domain-continue" onClick={() => selected && navigate(`/login/${selected.id}`, { state: { domainName: selected.name } })} disabled={!selectedDomain}>
+        <button className="domain-continue" onClick={() => {
+          if (!selected) return;
+          storeSelectedBusinessDomain(selected.id);
+          navigate(`/login/${selected.id}`, { state: { domainName: selected.name, businessDomain: selected.id } });
+        }} disabled={!selectedDomain}>
           Continue <span aria-hidden="true">→</span>
         </button>
         <p className="domain-hint">{selected ? `${selected.name} selected. You can change your selection later.` : "Select a workspace to continue."}</p>
