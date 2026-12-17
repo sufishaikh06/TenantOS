@@ -94,3 +94,4 @@ const resolveTenant = async (req, res, next) => {
 };
 
 module.exports = { resolveTenant };
+
