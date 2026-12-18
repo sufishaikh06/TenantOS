@@ -19,12 +19,24 @@ export function getTenantSubdomain(hostname) {
   }
 
   const rootDomain = (import.meta.env.VITE_ROOT_DOMAIN || "tenantos.com")
-    .toLowerCase().replace(/^\\.+|\\.+$/g, "");
+    .toLowerCase().replace(/^\.+|\.+$/g, "");
 
   if (host === rootDomain || !host.endsWith(`.${rootDomain}`)) return null;
 
   const candidate = host.slice(0, -(rootDomain.length + 1)).split(".")[0];
   return ignoredSubdomains.has(candidate) ? null : candidate;
+}
+
+// Read the tenant returned by login so local localhost development can load its branding.
+export function getStoredTenantSubdomain() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(TENANT_KEY) || window.sessionStorage.getItem(TENANT_KEY);
+    const tenant = raw ? JSON.parse(raw) : null;
+    return typeof tenant?.subdomain === "string" ? tenant.subdomain.toLowerCase().trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 // Route domains (food/cosmetics/education) are business categories, NOT tenant subdomains.
@@ -76,17 +88,14 @@ export function clearAuthSession() {
 export function getStoredBusinessDomain() {
   return readStoredValue(DOMAIN_KEY);
 }
+
 export function storeSelectedBusinessDomain(domain) {
   if (typeof window === "undefined") return;
-
   const normalized = String(domain || "").toLowerCase();
-
-  if (!["food", "cosmetics", "education"].includes(normalized)) {
-    return;
-  }
-
+  if (!["food", "cosmetics", "education"].includes(normalized)) return;
   window.sessionStorage.setItem(DOMAIN_KEY, normalized);
 }
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
   timeout: 15000,
@@ -98,8 +107,6 @@ api.interceptors.request.use((config) => {
   const requestUrl = String(config.url || "");
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/i.test(requestUrl);
 
-  // Never send "food", "cosmetics" or "education" as an actual tenant subdomain.
-  // The selected business category is sent in the login request body instead.
   const tenant = getTenantSubdomain();
   if (!isLoginRequest && tenant) config.headers["X-Tenant-Subdomain"] = tenant;
   else delete config.headers["X-Tenant-Subdomain"];
@@ -110,6 +117,7 @@ api.interceptors.request.use((config) => {
     const token = getAuthToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
   }
+
   if (typeof window !== "undefined") config.headers["X-Tenant-Host"] = window.location.hostname;
   return config;
 });

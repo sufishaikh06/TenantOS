@@ -159,7 +159,7 @@ export default function LoginPage() {
               </svg>
               Continue with Google
             </button>
-            <p className="signup-text">New to TenantOS? <button type="button" onClick={() => setMessage("Account registration is not part of this login integration yet.")}>Create an account</button></p>
+            <p className="signup-text">New to TenantOS? <button type="button" onClick={() => navigate("/signup")}>Create an account</button></p>
           </form>
         </section>
       </section>
