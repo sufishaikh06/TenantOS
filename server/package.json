@@ -9,11 +9,11 @@
     "dev": "node --watch server.js"
   },
   "dependencies": {
-    "bcryptjs": "latest",
+    "bcryptjs": "^3.0.3",
     "cors": "latest",
-    "dotenv": "latest",
+    "dotenv": "^18.0.10",
     "express": "latest",
-    "jsonwebtoken": "latest",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "latest"
   }
 }
