@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   GraduationCap,
   Plus,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { EDUCATION_TENANTS } from "./educationMockData";
+import { createEducationBatch, fetchEducationWorkspace } from "./educationApi";
 
 const statusStyles = {
   Live: "bg-[#E4F3EC] text-[#26734D]",
@@ -80,6 +82,11 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
   const [facultySearch, setFacultySearch] = useState("");
   const [showNewBatch, setShowNewBatch] = useState(false);
   const [newBatch, setNewBatch] = useState(initialBatch);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sourceStatus, setSourceStatus] = useState({ source: "fallback", reason: "Loading workspace data" });
+  const [feedback, setFeedback] = useState(null);
   const [tenantBatches, setTenantBatches] = useState(() => ({
     pw: [...EDUCATION_TENANTS.pw.batches],
     unacademy: [...EDUCATION_TENANTS.unacademy.batches],
@@ -88,10 +95,57 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
     pw: [...EDUCATION_TENANTS.pw.faculty],
     unacademy: [...EDUCATION_TENANTS.unacademy.faculty],
   }));
+  const [tenantAttendance, setTenantAttendance] = useState(() => ({
+    pw: EDUCATION_TENANTS.pw.kpis.avgAttendance,
+    unacademy: EDUCATION_TENANTS.unacademy.kpis.avgAttendance,
+  }));
 
   const tenant = EDUCATION_TENANTS[activeTenantKey];
   const batches = tenantBatches[activeTenantKey];
   const faculty = tenantFaculty[activeTenantKey];
+
+  const loadWorkspace = async (subdomain, { refresh = false } = {}) => {
+    if (refresh) setIsRefreshing(true);
+    else setIsLoading(true);
+    setFeedback(null);
+    try {
+      const result = await fetchEducationWorkspace(subdomain);
+      setTenantBatches((current) => ({ ...current, [subdomain]: result.batches }));
+      setTenantFaculty((current) => ({ ...current, [subdomain]: result.faculty }));
+      setTenantAttendance((current) => ({ ...current, [subdomain]: result.kpis.avgAttendance }));
+      setSourceStatus({ source: result.source, reason: result.reason });
+    } catch (error) {
+      if (error?.name !== "AbortError") setFeedback({ type: "error", message: error.message || "Unable to load workspace" });
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setSourceStatus({ source: "fallback", reason: "Loading workspace data" });
+    fetchEducationWorkspace(activeTenantKey, { signal: controller.signal })
+      .then((result) => {
+        setTenantBatches((current) => ({ ...current, [activeTenantKey]: result.batches }));
+        setTenantFaculty((current) => ({ ...current, [activeTenantKey]: result.faculty }));
+        setTenantAttendance((current) => ({ ...current, [activeTenantKey]: result.kpis.avgAttendance }));
+        setSourceStatus({ source: result.source, reason: result.reason });
+      })
+      .catch((error) => {
+        if (error?.name !== "AbortError") setFeedback({ type: "error", message: error.message || "Unable to load workspace" });
+      })
+      .finally(() => setIsLoading(false));
+    return () => controller.abort();
+  }, [activeTenantKey]);
+
+  const kpis = useMemo(() => ({
+    activeBatches: batches.filter((batch) => ["Live", "Active"].includes(batch.status)).length,
+    totalStudents: batches.reduce((total, batch) => total + Number(batch.enrolled || 0), 0),
+    activeFaculty: faculty.filter((member) => !["On Leave", "Inactive"].includes(member.status)).length,
+    avgAttendance: tenantAttendance[activeTenantKey],
+  }), [activeTenantKey, batches, faculty, tenantAttendance]);
 
   const categories = useMemo(() => ["All", ...new Set(batches.map((batch) => batch.examCategory))], [batches]);
   const filteredBatches = useMemo(() => {
@@ -108,9 +162,9 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
 
   const updateNewBatch = (field, value) => setNewBatch((current) => ({ ...current, [field]: value }));
 
-  const addBatch = (event) => {
+  const addBatch = async (event) => {
     event.preventDefault();
-    if (!newBatch.name.trim() || !newBatch.leadFaculty.trim() || !newBatch.schedule.trim()) return;
+    if (isSubmitting || !newBatch.name.trim() || !newBatch.leadFaculty.trim() || !newBatch.schedule.trim()) return;
     const batch = {
       ...newBatch,
       id: `${activeTenantKey}-${Date.now()}`,
@@ -120,9 +174,21 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
       enrolled: Number(newBatch.enrolled) || 0,
       capacity: Number(newBatch.capacity) || 1,
     };
-    setTenantBatches((current) => ({ ...current, [activeTenantKey]: [batch, ...current[activeTenantKey]] }));
-    setNewBatch(initialBatch);
-    setShowNewBatch(false);
+    setIsSubmitting(true);
+    setFeedback(null);
+    const result = await createEducationBatch(activeTenantKey, batch);
+    setIsSubmitting(false);
+    if (result.ok) {
+      setTenantBatches((current) => ({ ...current, [activeTenantKey]: [result.batch, ...current[activeTenantKey]] }));
+      setFeedback({ type: "success", message: "Saved to tenant workspace API" });
+      setNewBatch(initialBatch);
+      setShowNewBatch(false);
+    } else {
+      setFeedback({ type: "error", message: `${result.error}. Batch kept as a local preview.` });
+      setTenantBatches((current) => ({ ...current, [activeTenantKey]: [result.batch, ...current[activeTenantKey]] }));
+      setNewBatch(initialBatch);
+      setShowNewBatch(false);
+    }
   };
 
   const toggleFacultyStatus = (id) => {
@@ -132,9 +198,11 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
         member.id === id ? { ...member, status: member.status === "Active" ? "In Class" : "Active" } : member
       )),
     }));
+    setFeedback({ type: "info", message: "Faculty status changed locally; it will be saved when workspace status updates are supported." });
   };
 
   const switchTenant = (key) => {
+    if (key === activeTenantKey) return;
     setActiveTenantKey(key);
     setBatchSearch("");
     setBatchCategory("All");
@@ -151,7 +219,10 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#D0E1F2]">Education workspace</span>
-                <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}.localhost</span>
+                 <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}.localhost</span>
+                 <span title={sourceStatus.reason || "Connected to the workspace API"} className={`rounded-full px-3 py-1 text-xs font-bold ${sourceStatus.source === "live" ? "bg-[#E4F3EC] text-[#26734D]" : "bg-[#FFF4D8] text-[#8B6417]"}`}>
+                   {sourceStatus.source === "live" ? "Live API" : "Demo Fallback"}
+                 </span>
               </div>
               <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">{tenant.name}</h1>
               <p className="mt-2 max-w-2xl text-sm text-[#D0E1F2] sm:text-base">{tenant.tagline}</p>
@@ -179,18 +250,25 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
                   ))}
                 </div>
               </div>
+              <button type="button" onClick={() => loadWorkspace(activeTenantKey, { refresh: true })} disabled={isRefreshing} title={sourceStatus.reason || "Refresh workspace data"} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh</button>
             </div>
           </div>
         </section>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard icon={BookOpen} label="Active Batches" value={tenant.kpis.activeBatches} detail="Across all live cohorts" />
-          <KpiCard icon={Users} label="Total Enrolled Students" value={formatNumber(tenant.kpis.totalStudents)} detail="Learners in this workspace" />
-          <KpiCard icon={GraduationCap} label="Active Faculty" value={tenant.kpis.activeFaculty} detail="Teaching this semester" />
-          <KpiCard icon={Activity} label="Avg. Live Attendance" value={tenant.kpis.avgAttendance} detail="Across active sessions" />
-        </div>
+           <KpiCard icon={BookOpen} label="Active Batches" value={kpis.activeBatches} detail="Across all live cohorts" />
+           <KpiCard icon={Users} label="Total Enrolled Students" value={formatNumber(kpis.totalStudents)} detail="Learners in this workspace" />
+           <KpiCard icon={GraduationCap} label="Active Faculty" value={kpis.activeFaculty} detail="Teaching this semester" />
+           <KpiCard icon={Activity} label="Avg. Live Attendance" value={kpis.avgAttendance} detail="Across active sessions" />
+         </div>
 
-        {role === "Manager" && (
+         {(isLoading || feedback) && (
+           <div className={`mt-4 rounded-xl border px-4 py-3 text-sm font-semibold ${feedback?.type === "error" ? "border-[#F2C9C9] bg-[#FFF4F4] text-[#A33B3B]" : feedback?.type === "success" ? "border-[#BEE4CF] bg-[#F1FBF5] text-[#26734D]" : "border-[#D0E1F2] bg-[#EAF3FB] text-[#355982]"}`} role="status">
+             {isLoading ? "Loading workspace data..." : feedback.message}
+           </div>
+         )}
+
+         {role === "Manager" && (
           <div className="mt-6 flex items-center gap-3 rounded-xl border border-[#D0E1F2] bg-[#EAF3FB] px-4 py-3 text-sm font-semibold text-[#355982]">
             <SlidersHorizontal size={17} /> Manager View: Schedule &amp; Roster Monitoring
           </div>
@@ -223,7 +301,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
         <footer className="flex items-center justify-between gap-4 px-1 py-6 text-xs font-semibold text-[#6E9ECC]"><span className="inline-flex items-center gap-1.5"><Sparkles size={14} /> Tenant-isolated operations dashboard</span><span>Last synced just now</span></footer>
       </div>
 
-      {showNewBatch && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172A43]/50 p-4" role="dialog" aria-modal="true" aria-labelledby="new-batch-title"><div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-[#D0E1F2] p-5"><div><h2 id="new-batch-title" className="text-xl font-extrabold text-[#223A5E]">Create new batch</h2><p className="mt-1 text-xs font-semibold text-[#6E9ECC]">Adding to {tenant.name}</p></div><button type="button" onClick={() => setShowNewBatch(false)} className="rounded-lg p-2 text-[#526B87] hover:bg-[#F3F8FD]" aria-label="Close dialog"><X size={19} /></button></div><form onSubmit={addBatch} className="grid gap-4 p-5"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Batch name<input required value={newBatch.name} onChange={(event) => updateNewBatch("name", event.target.value)} placeholder="e.g. Momentum JEE 2028" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Category<select value={newBatch.examCategory} onChange={(event) => updateNewBatch("examCategory", event.target.value)} className="rounded-xl border border-[#D0E1F2] bg-white px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]"><option>JEE</option><option>NEET</option><option>Foundation</option><option>UPSC</option><option>GATE</option><option>CAT</option><option>SSC</option><option>Judiciary</option></select></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Status<select value={newBatch.status} onChange={(event) => updateNewBatch("status", event.target.value)} className="rounded-xl border border-[#D0E1F2] bg-white px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]"><option>Upcoming</option><option>Live</option><option>Full</option></select></label></div><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Lead faculty<input required value={newBatch.leadFaculty} onChange={(event) => updateNewBatch("leadFaculty", event.target.value)} placeholder="Faculty name" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Schedule<input required value={newBatch.schedule} onChange={(event) => updateNewBatch("schedule", event.target.value)} placeholder="e.g. Mon–Fri · 6:00 PM" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Enrolled<input type="number" min="0" value={newBatch.enrolled} onChange={(event) => updateNewBatch("enrolled", event.target.value)} className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Capacity<input required type="number" min="1" value={newBatch.capacity} onChange={(event) => updateNewBatch("capacity", event.target.value)} className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label></div><div className="mt-2 flex justify-end gap-3"><button type="button" onClick={() => setShowNewBatch(false)} className="rounded-xl px-4 py-2.5 text-sm font-bold text-[#526B87] hover:bg-[#F3F8FD]">Cancel</button><button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#355982]"><Check size={16} /> Create batch</button></div></form></div></div>}
+      {showNewBatch && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172A43]/50 p-4" role="dialog" aria-modal="true" aria-labelledby="new-batch-title"><div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-[#D0E1F2] p-5"><div><h2 id="new-batch-title" className="text-xl font-extrabold text-[#223A5E]">Create new batch</h2><p className="mt-1 text-xs font-semibold text-[#6E9ECC]">Adding to {tenant.name}</p></div><button type="button" onClick={() => setShowNewBatch(false)} className="rounded-lg p-2 text-[#526B87] hover:bg-[#F3F8FD]" aria-label="Close dialog"><X size={19} /></button></div><form onSubmit={addBatch} className="grid gap-4 p-5"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Batch name<input required value={newBatch.name} onChange={(event) => updateNewBatch("name", event.target.value)} placeholder="e.g. Momentum JEE 2028" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Category<select value={newBatch.examCategory} onChange={(event) => updateNewBatch("examCategory", event.target.value)} className="rounded-xl border border-[#D0E1F2] bg-white px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]"><option>JEE</option><option>NEET</option><option>Foundation</option><option>UPSC</option><option>GATE</option><option>CAT</option><option>SSC</option><option>Judiciary</option></select></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Status<select value={newBatch.status} onChange={(event) => updateNewBatch("status", event.target.value)} className="rounded-xl border border-[#D0E1F2] bg-white px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]"><option>Upcoming</option><option>Live</option><option>Full</option></select></label></div><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Lead faculty<input required value={newBatch.leadFaculty} onChange={(event) => updateNewBatch("leadFaculty", event.target.value)} placeholder="Faculty name" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Schedule<input required value={newBatch.schedule} onChange={(event) => updateNewBatch("schedule", event.target.value)} placeholder="e.g. Mon–Fri · 6:00 PM" className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Enrolled<input type="number" min="0" value={newBatch.enrolled} onChange={(event) => updateNewBatch("enrolled", event.target.value)} className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label><label className="grid gap-1.5 text-sm font-bold text-[#355982]">Capacity<input required type="number" min="1" value={newBatch.capacity} onChange={(event) => updateNewBatch("capacity", event.target.value)} className="rounded-xl border border-[#D0E1F2] px-3 py-2.5 font-normal text-[#223A5E] outline-none focus:border-[#4D79A8]" /></label></div><div className="mt-2 flex justify-end gap-3"><button type="button" onClick={() => setShowNewBatch(false)} className="rounded-xl px-4 py-2.5 text-sm font-bold text-[#526B87] hover:bg-[#F3F8FD]">Cancel</button><button type="submit" disabled={isSubmitting} className="inline-flex items-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#355982] disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />} {isSubmitting ? "Saving..." : "Create batch"}</button></div></form></div></div>}
     </main>
   );
 }
