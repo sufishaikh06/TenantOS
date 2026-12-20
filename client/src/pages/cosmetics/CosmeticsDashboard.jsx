@@ -36,7 +36,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     fetchTenant();
   }, []);
 
-  // Fetch Cosmetics products
+  // Fetch live Cosmetics products
   useEffect(() => {
     const fetchProducts = async () => {
       try {
@@ -55,7 +55,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
           throw new Error(result.message || 'Failed to fetch products.');
         }
 
-        setProducts(result.data || []);
+        setProducts(Array.isArray(result.data) ? result.data : []);
       } catch (err) {
         setError(err.message || 'Unable to connect to the server.');
       } finally {
@@ -66,6 +66,37 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     fetchProducts();
   }, []);
 
+  // Calculate live dashboard metrics
+  const totalProducts = products.length;
+
+  const totalBrands = new Set(
+    products.map((product) => product.brandId).filter(Boolean)
+  ).size;
+
+  const totalCategories = new Set(
+    products.map((product) => product.categoryId).filter(Boolean)
+  ).size;
+
+  const activeSKUs = products.reduce((total, product) => {
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+
+    return (
+      total +
+      variants.filter((variant) => variant.isActive !== false && variant.sku).length
+    );
+  }, 0);
+
+  // Prepare live SKU feed
+  const skuFeed = products.flatMap((product) =>
+    (Array.isArray(product.variants) ? product.variants : []).map((variant) => ({
+      ...variant,
+      productId: product.id,
+      productName: product.name,
+      brandId: product.brandId,
+      categoryId: product.categoryId,
+    }))
+  );
+
   const companyName =
     tenant?.theme?.brandName || tenant?.name || 'ABC Cosmetics';
 
@@ -75,28 +106,23 @@ function CosmeticsDashboard({ role = 'Manager' }) {
   const dashboardCards = [
     {
       title: 'Total Products',
-      value: products.length,
+      value: totalProducts,
       description: 'Products registered',
     },
     {
-      title: 'Total Orders',
-      value: '85',
-      description: 'Sample orders',
+      title: 'Total Brands',
+      value: totalBrands,
+      description: 'Unique brands registered',
     },
     {
-      title: 'Sales Revenue',
-      value: '₹45,000',
-      description: 'Sample revenue',
+      title: 'Total Categories',
+      value: totalCategories,
+      description: 'Product categories',
     },
     {
-      title: 'Low Stock Products',
-      value: '12',
-      description: 'Products need restocking',
-    },
-    {
-      title: 'Near-Expiry Products',
-      value: '8',
-      description: 'Products approaching expiry',
+      title: 'Active SKUs',
+      value: activeSKUs,
+      description: 'Active product variants',
     },
   ];
 
@@ -134,8 +160,8 @@ function CosmeticsDashboard({ role = 'Manager' }) {
             </p>
           </div>
 
-          {/* Dashboard Summary Cards */}
-          <section className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Live Dashboard Summary Cards */}
+          <section className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {dashboardCards.map((card) => (
               <div
                 key={card.title}
@@ -146,7 +172,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                 </h2>
 
                 <p className="mt-4 text-3xl font-bold text-[var(--color-navy)]">
-                  {card.value}
+                  {loading ? '...' : card.value}
                 </p>
 
                 <p className="mt-2 text-sm text-[var(--color-mid-blue)]">
@@ -156,15 +182,15 @@ function CosmeticsDashboard({ role = 'Manager' }) {
             ))}
           </section>
 
-          {/* Cosmetics Product List */}
+          {/* Live Cosmetics SKU Feed */}
           <section className="mt-10">
             <h2 className="mb-5 text-2xl font-bold text-[var(--color-navy)]">
-              Cosmetics Products
+              Cosmetics SKU Feed
             </h2>
 
             {loading && (
               <p className="text-[var(--color-deep-blue)]">
-                Loading products...
+                Loading SKU records...
               </p>
             )}
 
@@ -174,36 +200,54 @@ function CosmeticsDashboard({ role = 'Manager' }) {
               </p>
             )}
 
-            {!loading && !error && products.length === 0 && (
+            {!loading && !error && skuFeed.length === 0 && (
               <p className="rounded-lg bg-white p-5 text-gray-500 shadow-sm">
-                No products available yet.
+                No SKU variants available yet.
               </p>
             )}
 
-            {!loading && !error && products.length > 0 && (
+            {!loading && !error && skuFeed.length > 0 && (
               <div className="overflow-x-auto rounded-xl border border-[var(--color-pale-blue)] bg-white shadow-sm">
                 <table className="w-full text-left">
                   <thead className="bg-[var(--color-ice-white)]">
                     <tr>
-                      <th className="p-4">Product ID</th>
+                      <th className="p-4">SKU</th>
                       <th className="p-4">Product Name</th>
                       <th className="p-4">Brand ID</th>
                       <th className="p-4">Category ID</th>
+                      <th className="p-4">Size</th>
+                      <th className="p-4">Shade</th>
+                      <th className="p-4">Selling Price</th>
+                      <th className="p-4">Status</th>
                     </tr>
                   </thead>
 
                   <tbody>
-                    {products.map((product) => (
+                    {skuFeed.map((variant, index) => (
                       <tr
-                        key={product._id}
+                        key={`${variant.productId}-${variant.variantId || variant.sku || index}`}
                         className="border-t border-[var(--color-pale-blue)]"
                       >
-                        <td className="p-4">{product.id}</td>
-                        <td className="p-4 font-medium">
-                          {product.name}
+                        <td className="p-4 font-medium">{variant.sku}</td>
+                        <td className="p-4">{variant.productName}</td>
+                        <td className="p-4">{variant.brandId}</td>
+                        <td className="p-4">{variant.categoryId}</td>
+                        <td className="p-4">{variant.size}</td>
+                        <td className="p-4">{variant.shade || '-'}</td>
+                        <td className="p-4">
+                          ₹{Number(variant.sellingPrice).toLocaleString('en-IN')}
                         </td>
-                        <td className="p-4">{product.brandId}</td>
-                        <td className="p-4">{product.categoryId}</td>
+                        <td className="p-4">
+                          <span
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                              variant.isActive !== false
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {variant.isActive !== false ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
