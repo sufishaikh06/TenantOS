@@ -1,24 +1,33 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { getTenantSlug } from "../api.js";
+import api, { getStoredTenantSubdomain, getTenantSlug, getTenantSubdomain } from "../api.js";
 
 const ThemeContext = createContext(null);
 const STORAGE_KEY = "tenantos-theme";
 const aliases = { food: "food", cosmetic: "cosmetics", cosmetics: "cosmetics", education: "education" };
-const sharedTheme = {
-  fontFamily: "Arial, Helvetica, sans-serif",
-  colors: {
-    navy: "#223A5E", deepBlue: "#355982", midBlue: "#4D79A8",
-    skyBlue: "#6E9ECC", softBlue: "#9FC0E3", paleBlue: "#D0E1F2", iceWhite: "#F3F8FD",
-  },
-};
 
-function resolveTenant(pathname) {
-  const fromHost = getTenantSlug();
-  if (fromHost && aliases[fromHost.toLowerCase()]) return aliases[fromHost.toLowerCase()];
+function resolveTenantCategory(pathname) {
+  const slug = getTenantSlug();
+  if (slug && aliases[slug.toLowerCase()]) return aliases[slug.toLowerCase()];
   const match = pathname.match(/^\/login\/([^/]+)/i);
   return match ? aliases[match[1].toLowerCase()] || null : null;
 }
+
+const sharedTheme = {
+  fontFamily: "Arial, Helvetica, sans-serif",
+  colors: {
+    navy: "#223A5E",
+    deepBlue: "#355982",
+    midBlue: "#4D79A8",
+    skyBlue: "#6E9ECC",
+    softBlue: "#9FC0E3",
+    paleBlue: "#D0E1F2",
+    iceWhite: "#F3F8FD",
+    primary: "#223A5E",
+    primaryHover: "#355982",
+    accent: "#4D79A8",
+  },
+};
 
 function getSavedTheme() {
   if (typeof window === "undefined") return "light";
@@ -29,28 +38,109 @@ function getSavedTheme() {
   }
 }
 
+function isValidColor(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function") {
+    return CSS.supports("color", value.trim());
+  }
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value.trim())
+    || /^rgba?\([\d\s.,%]+\)$/i.test(value.trim())
+    || /^hsla?\([\d\s.,%deg]+\)$/i.test(value.trim());
+}
+
+function createTenantTheme(config) {
+  const tenantTheme = config?.tenant?.theme || {};
+  const primaryColor = isValidColor(tenantTheme.primaryColor)
+    ? tenantTheme.primaryColor.trim()
+    : sharedTheme.colors.primary;
+
+  return {
+    fontFamily: sharedTheme.fontFamily,
+    colors: {
+      ...sharedTheme.colors,
+      primary: primaryColor,
+      primaryHover: primaryColor,
+      accent: primaryColor,
+    },
+    brandName: tenantTheme.brandName || config?.tenant?.name || "",
+    logoUrl: tenantTheme.logoUrl || "",
+  };
+}
+
+function applyCssVariables(theme) {
+  const root = document.documentElement;
+  Object.entries(theme.colors).forEach(([key, value]) => {
+    const cssKey = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    root.style.setProperty(`--color-${cssKey}`, value);
+  });
+  root.style.setProperty("--font-family-base", theme.fontFamily);
+  root.style.setProperty("--text-primary", theme.colors.primary);
+}
+
 export function ThemeProvider({ children }) {
   const { pathname } = useLocation();
   const [mode, setMode] = useState(getSavedTheme);
-  const tenant = useMemo(() => resolveTenant(pathname), [pathname]);
+  const tenant = useMemo(() => resolveTenantCategory(pathname), [pathname]);
+  const [theme, setTheme] = useState(sharedTheme);
+  const [brand, setBrand] = useState({ brandName: "", logoUrl: "" });
+  const [isTenantConfigLoading, setIsTenantConfigLoading] = useState(false);
+
+  useEffect(() => {
+    let isActive = true;
+    const tenantSubdomain = getTenantSubdomain() || getStoredTenantSubdomain();
+
+    if (!tenantSubdomain) {
+      setTheme(sharedTheme);
+      setBrand({ brandName: "", logoUrl: "" });
+      setIsTenantConfigLoading(false);
+      return () => { isActive = false; };
+    }
+
+    const fetchTenantConfig = async () => {
+      setIsTenantConfigLoading(true);
+      try {
+        const response = await api.get("/tenant/public-config", {
+          headers: { "X-Tenant-Subdomain": tenantSubdomain },
+        });
+        if (!isActive) return;
+        const nextTheme = createTenantTheme(response.data);
+        setTheme(nextTheme);
+        setBrand({ brandName: nextTheme.brandName, logoUrl: nextTheme.logoUrl });
+      } catch (error) {
+        if (!isActive) return;
+        console.error(
+          "Unable to load tenant public configuration:",
+          error?.response?.data?.message || error.message,
+        );
+        setTheme(sharedTheme);
+        setBrand({ brandName: "", logoUrl: "" });
+      } finally {
+        if (isActive) setIsTenantConfigLoading(false);
+      }
+    };
+
+    fetchTenantConfig();
+    return () => { isActive = false; };
+  }, [pathname]);
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = mode;
-    root.dataset.tenant = tenant || "public";
-    root.style.setProperty("--font-family-base", sharedTheme.fontFamily);
-    Object.entries(sharedTheme.colors).forEach(([key, color]) => {
-      const cssKey = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-      root.style.setProperty(`--color-${cssKey}`, color);
-    });
+    applyCssVariables(theme);
     try { window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* storage may be unavailable */ }
-  }, [mode, tenant]);
+  }, [mode, theme]);
 
   const toggleTheme = () => setMode((current) => current === "light" ? "dark" : "light");
   const value = useMemo(() => ({
-    tenant, theme: sharedTheme, mode, isDark: mode === "dark", toggleTheme,
+    tenant,
+    theme,
+    brand,
+    mode,
+    isDark: mode === "dark",
+    toggleTheme,
     isTenantResolved: Boolean(tenant),
-  }), [tenant, mode]);
+    isTenantConfigLoading,
+  }), [tenant, theme, brand, mode, isTenantConfigLoading]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

@@ -206,7 +206,7 @@ function LandingPage() {
         Log In
       </Link>
 
-      <Link to="/select-domain" className="get-started-button">
+      <Link to="/signup" className="get-started-button">
         Get Started →
       </Link>
       <ThemeToggle />
@@ -221,7 +221,7 @@ function LandingPage() {
             <h1>One Platform.<span>Every Business Domain.</span></h1>
             <p>Manage Food, Cosmetic and Education workspaces securely under one powerful, multi-tenant platform.</p>
             <div className="hero-actions">
-              <a href="/select-domain" className="hero-primary">Get Started <span>→</span></a>
+              <a href="/signup" className="hero-primary">Get Started <span>→</span></a>
               <a href="#how-it-works" className="hero-secondary">▶ &nbsp; Explore Platform</a>
             </div>
           </motion.div>
@@ -369,7 +369,7 @@ function LandingPage() {
               <h2>Bring every business into one platform.</h2>
               <p>One secure workspace to manage, connect and grow every domain.</p>
             </div>
-            <Link to="/select-domain" className="footer-button">
+            <Link to="/signup" className="footer-button">
               Get Started Now <span aria-hidden="true">→</span>
             </Link>
           </div>
