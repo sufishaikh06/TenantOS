@@ -7,6 +7,8 @@ const workspaceRoutes = require('./routes/workspaceRoutes');
 const authRoutes = require('./routes/authRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
+const tenantAdminRoutes = require('./routes/tenantAdminRoutes');
+
 
 app.use(cors());
 app.use(express.json());
@@ -33,6 +35,8 @@ app.get('/api/tenant/public-config', resolveTenant, (req, res) => {
     },
   });
 });
+
+app.use('/api/tenant', tenantAdminRoutes);
 
 const startServer = async () => {
   await connectMasterDB();
