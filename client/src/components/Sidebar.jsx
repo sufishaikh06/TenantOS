@@ -1,6 +1,11 @@
 import { NavLink } from 'react-router-dom';
 
-function Sidebar({ role = 'Manager' }) {
+function Sidebar({
+  role = 'Manager',
+  companyName = 'Cosmetics Workspace',
+  subdomain = '',
+  logoUrl = '',
+}) {
   const menuItems = [
     { label: 'Dashboard', path: '/dashboard/cosmetics', roles: ['Admin', 'Manager'] },
     { label: 'Products', path: '/dashboard/cosmetics/products', roles: ['Admin', 'Manager'] },
@@ -18,10 +23,34 @@ function Sidebar({ role = 'Manager' }) {
 
   return (
     <aside className="min-h-screen w-64 shrink-0 border-r border-[var(--color-pale-blue)] bg-white p-5">
-      <h2 className="mb-6 text-lg font-bold text-[var(--color-navy)]">
-        Cosmetics Workspace
-      </h2>
 
+      {/* Tenant Branding */}
+      <div className="mb-6 border-b border-[var(--color-pale-blue)] pb-5">
+
+        {logoUrl && (
+          <img
+            src={logoUrl}
+            alt={`${companyName} logo`}
+            className="mb-3 h-12 w-12 rounded-lg object-contain"
+          />
+        )}
+
+        <h2 className="text-lg font-bold text-[var(--color-navy)]">
+          {companyName}
+        </h2>
+
+        {subdomain && (
+          <span className="mt-2 inline-block rounded-full bg-[var(--color-pale-blue)] px-3 py-1 text-xs text-[var(--color-navy)]">
+            {subdomain}
+          </span>
+        )}
+
+        <p className="mt-2 text-xs font-semibold text-[var(--color-mid-blue)]">
+          {role} Workspace
+        </p>
+      </div>
+
+      {/* Navigation */}
       <nav className="space-y-2">
         {visibleItems.map((item) => (
           <NavLink
