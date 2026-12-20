@@ -1,12 +1,15 @@
 // client/src/pages/food/FoodDashboard.jsx
 // Food domain dashboard with restaurant and delivery SLA modules.
-// Uses mock data for now (foodMockData.js). Day 7 connects it to the real API.
+// Shows live data from /api/workspace/items when available and falls back
+// to mock data (foodMockData.js) when there are no live orders yet.
 //
 // Colors follow the team's confirmed blue palette:
 //   navy #223A5E | primary #355982 | mid #4D79A8 | sky #6E9ECC
 //   light #9FC0E3 | pale #D0E1F2 | background #F3F8FD
 
 import { useMemo, useState } from 'react';
+import AddFoodItemForm from './AddFoodItemForm';
+import useFoodData from './useFoodData';
 import {
   tenant,
   outlets,
@@ -36,6 +39,14 @@ const BADGE_STYLES = {
   ok: 'bg-[#DCFCE7] text-[#166534]',
   low: 'bg-[#FEF3C7] text-[#92400E]',
   out: 'bg-[#FEE2E2] text-[#991B1B]',
+};
+
+// SLA states used by the live feed.
+const SLA_STYLES = {
+  met: 'bg-[#DCFCE7] text-[#166534]',
+  'at-risk': 'bg-[#FEF3C7] text-[#92400E]',
+  breached: 'bg-[#FEE2E2] text-[#991B1B]',
+  done: 'bg-[#D0E1F2] text-[#223A5E]',
 };
 
 function summarizeOrders(list) {
@@ -322,10 +333,48 @@ function RecentOrders({ list }) {
   );
 }
 
+// Live order / SLA feed built from /api/workspace/items.
+function LiveSlaFeed({ feed }) {
+  if (feed.length === 0) {
+    return <p className="text-[#4D79A8]">No live orders yet.</p>;
+  }
+  return (
+    <ul className="divide-y divide-[#D0E1F2]">
+      {feed.map((o) => (
+        <li key={o.id} className="flex items-center justify-between py-3">
+          <div>
+            <p className="font-medium text-[#223A5E]">{o.title}</p>
+            <p className="text-sm text-[#4D79A8]">
+              {money.format(o.amount)}
+              {o.slaMinutes ? ` · SLA ${o.slaMinutes} min` : ''} · {o.status}
+            </p>
+          </div>
+          <span
+            className={`inline-block rounded-full px-3 py-1 text-sm font-medium capitalize ${SLA_STYLES[o.slaState]}`}
+          >
+            {o.slaState}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /* ------------------------------- page ---------------------------------- */
 
 export default function FoodDashboard() {
   const [outletId, setOutletId] = useState('all');
+
+  // Live data from the tenant's own database.
+  const {
+    orders: liveOrders,
+    metrics,
+    slaFeed,
+    loading,
+    error,
+    reload,
+  } = useFoodData();
+  const isLive = liveOrders.length > 0;
 
   const visibleOrders = useMemo(() => {
     const list =
@@ -344,6 +393,14 @@ export default function FoodDashboard() {
         .sort((a, b) => (a.status === 'out' ? -1 : 1) - (b.status === 'out' ? -1 : 1)),
     []
   );
+
+  // Cards use live numbers when there are live orders, mock numbers otherwise.
+  const salesValue = isLive ? metrics.revenue : summary.sales;
+  const ordersValue = isLive ? metrics.totalOrders : summary.count;
+  const ordersHint = isLive
+    ? `${metrics.byStatus.pending || 0} pending, ${metrics.delayedCount} delayed`
+    : `${summary.byStatus.new + summary.byStatus.preparing} in progress`;
+  const onTimeValue = isLive ? metrics.onTimePercent : deliverySLA.onTimePercent;
 
   return (
     <main className="min-h-screen bg-[#F3F8FD] p-6 md:p-8">
@@ -377,18 +434,24 @@ export default function FoodDashboard() {
           </div>
         </header>
 
+        {/* Live data status */}
+        {loading && (
+          <p className="text-sm text-[#4D79A8]">Loading live data...</p>
+        )}
+        {error && !loading && (
+          <p className="rounded-md bg-[#FEE2E2] px-4 py-2 text-sm text-[#991B1B]">
+            {error} Showing mock data instead.
+          </p>
+        )}
+
         {/* Summary cards */}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
             label="Today's sales"
-            value={money.format(summary.sales)}
-            hint="Cancelled orders not counted"
+            value={money.format(salesValue)}
+            hint={isLive ? 'Live, cancelled orders not counted' : 'Cancelled orders not counted'}
           />
-          <SummaryCard
-            label="Orders today"
-            value={summary.count}
-            hint={`${summary.byStatus.new + summary.byStatus.preparing} in progress`}
-          />
+          <SummaryCard label="Orders today" value={ordersValue} hint={ordersHint} />
           <SummaryCard
             label="Low-stock items"
             value={lowStock.length}
@@ -396,7 +459,7 @@ export default function FoodDashboard() {
           />
           <SummaryCard
             label="On-time deliveries"
-            value={`${deliverySLA.onTimePercent}%`}
+            value={`${onTimeValue}%`}
             hint={`Target ${deliverySLA.targetMinutes} min`}
           />
         </div>
@@ -423,6 +486,16 @@ export default function FoodDashboard() {
           <DeliverySLA sla={deliverySLA} />
         </Card>
 
+        {/* Live order / SLA feed */}
+        {isLive && (
+          <Card
+            title="Live order / SLA feed"
+            subtitle="Newest orders from your workspace"
+          >
+            <LiveSlaFeed feed={slaFeed} />
+          </Card>
+        )}
+
         <div className="grid gap-6 lg:grid-cols-3">
           <Card title="Low-stock alerts" className="lg:col-span-2">
             <LowStock items={lowStock} />
@@ -432,13 +505,19 @@ export default function FoodDashboard() {
           </Card>
         </div>
 
+        {/* Day 11: create a restaurant / delivery item */}
+        <Card title="Add restaurant / delivery item">
+          <AddFoodItemForm onCreated={reload} />
+        </Card>
+
         <Card title="Recent orders" subtitle={outletName(outletId)}>
           <RecentOrders list={visibleOrders} />
         </Card>
 
         <p className="text-sm text-[#4D79A8]">
-          Showing mock data. Sales chart, inventory and delivery SLA are
-          company-wide. Orders and the cards above follow the outlet filter.
+          {isLive
+            ? 'Summary cards and the SLA feed show live data. Charts, inventory and recent orders still use mock data.'
+            : 'Showing mock data. Sales chart, inventory and delivery SLA are company-wide. Orders and the cards above follow the outlet filter.'}
         </p>
       </div>
     </main>
