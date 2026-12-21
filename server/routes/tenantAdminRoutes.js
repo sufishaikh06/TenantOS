@@ -1,12 +1,11 @@
 const express = require('express');
 const Tenant = require('../models/master/Tenant');
 const { resolveTenant } = require('../middleware/tenantResolver');
-const { authMiddleware } = require('../middleware/authMiddleware');
+const { authMiddleware, requireAdmin } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
 const HEX_COLOR_REGEX = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
-const ALLOWED_ADMIN_ROLES = new Set(['admin', 'owner', 'superadmin']);
 const THEME_COLOR_FIELDS = [
     'primaryColor',
     'secondaryColor',
@@ -34,16 +33,8 @@ const isValidLogoUrl = (value) => {
  * Updates the active tenant's white-label logo URL and theme color palette in MasterDB.
  * Requires a valid tenant-scoped JWT with an admin role.
  */
-router.patch('/branding', resolveTenant, authMiddleware, async (req, res) => {
+router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (req, res) => {
     try {
-        const normalizedRole = String(req.user?.role || '').toLowerCase().trim();
-        if (!ALLOWED_ADMIN_ROLES.has(normalizedRole)) {
-            return res.status(403).json({
-                success: false,
-                message: 'Forbidden: only tenant admins can update workspace branding.',
-            });
-        }
-
         const body = req.body && typeof req.body === 'object' ? req.body : {};
         const themeInput = body.theme && typeof body.theme === 'object' ? body.theme : {};
         const updates = {};
