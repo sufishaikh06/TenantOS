@@ -14,7 +14,7 @@ function Sidebar({
     { label: 'Customers', path: '/dashboard/cosmetics/customers', roles: ['Admin', 'Manager'] },
     { label: 'Reports', path: '/dashboard/cosmetics/reports', roles: ['Admin', 'Manager'] },
     { label: 'User Management', path: '/dashboard/cosmetics/users', roles: ['Admin'] },
-    { label: 'Company Settings', path: '/dashboard/cosmetics/settings', roles: ['Admin'] },
+    { label: 'Branding Settings', path: '/dashboard/cosmetics/settings/branding', roles: ['Admin'] },
   ];
 
   const visibleItems = menuItems.filter((item) =>
