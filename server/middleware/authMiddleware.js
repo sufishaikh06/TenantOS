@@ -1,5 +1,9 @@
 const jwt = require('jsonwebtoken');
 
+const ADMIN_ROLES = ['admin', 'owner', 'superadmin'];
+
+const normalizeRole = (role) => String(role || '').toLowerCase().trim();
+
 /**
  * Verifies the Bearer JWT on protected routes and enforces that the token's
  * tenantId (and optional subdomain) matches the tenant resolved by resolveTenant.
@@ -81,7 +85,10 @@ const authMiddleware = (req, res, next) => {
             }
         }
 
-        req.user = decoded;
+        req.user = {
+            ...decoded,
+            normalizedRole: normalizeRole(decoded.role),
+        };
         next();
     } catch (error) {
         console.error(`[AuthMiddleware] Unexpected verification error: ${error.message}`);
@@ -92,4 +99,57 @@ const authMiddleware = (req, res, next) => {
     }
 };
 
-module.exports = { authMiddleware };
+/**
+ * Factory middleware for case-insensitive role-based access control (RBAC).
+ * Must run after authMiddleware so req.user is populated.
+ * Example: router.patch('/items/:id', resolveTenant, authMiddleware, requireRole('Admin'), handler)
+ */
+const requireRole = (...allowedRoles) => {
+    const normalizedAllowed = allowedRoles.map(normalizeRole).filter(Boolean);
+
+    if (normalizedAllowed.length === 0) {
+        throw new Error('requireRole() requires at least one valid role name.');
+    }
+
+    const allowedSet = new Set(normalizedAllowed);
+
+    return (req, res, next) => {
+        if (!req.user) {
+            return res.status(401).json({
+                success: false,
+                message: 'Authentication required before role authorization.',
+            });
+        }
+
+        const userRole = normalizeRole(req.user.role);
+        if (!userRole) {
+            return res.status(403).json({
+                success: false,
+                message: 'Access denied: user role claim is missing from token.',
+            });
+        }
+
+        if (!allowedSet.has(userRole)) {
+            return res.status(403).json({
+                success: false,
+                message: `Forbidden: requires role [${normalizedAllowed.join(', ')}], but token has role "${userRole}".`,
+            });
+        }
+
+        return next();
+    };
+};
+
+/**
+ * Shorthand middleware restricting access to tenant admin roles.
+ * Permits Admin, Owner, and SuperAdmin (case-insensitive); blocks Manager and other roles with 403.
+ */
+const requireAdmin = requireRole(...ADMIN_ROLES);
+
+module.exports = {
+    authMiddleware,
+    requireRole,
+    requireAdmin,
+    normalizeRole,
+    ADMIN_ROLES,
+};
