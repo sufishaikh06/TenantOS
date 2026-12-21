@@ -2,6 +2,7 @@
 // Food domain dashboard with restaurant and delivery SLA modules.
 // Shows live data from /api/workspace/items when available and falls back
 // to mock data (foodMockData.js) when there are no live orders yet.
+// Day 12: Admins can change an item's status from the live feed.
 //
 // Colors follow the team's confirmed blue palette:
 //   navy #223A5E | primary #355982 | mid #4D79A8 | sky #6E9ECC
@@ -9,6 +10,7 @@
 
 import { useMemo, useState } from 'react';
 import AddFoodItemForm from './AddFoodItemForm';
+import StatusToggle from './StatusToggle';
 import useFoodData from './useFoodData';
 import {
   tenant,
@@ -334,26 +336,31 @@ function RecentOrders({ list }) {
 }
 
 // Live order / SLA feed built from /api/workspace/items.
-function LiveSlaFeed({ feed }) {
+// Day 12: each row has a status control. Admins get a dropdown (PATCH),
+// managers see a plain label (handled inside StatusToggle).
+function LiveSlaFeed({ feed, onChanged }) {
   if (feed.length === 0) {
     return <p className="text-[#4D79A8]">No live orders yet.</p>;
   }
   return (
     <ul className="divide-y divide-[#D0E1F2]">
       {feed.map((o) => (
-        <li key={o.id} className="flex items-center justify-between py-3">
+        <li key={o.id} className="flex items-center justify-between gap-4 py-3">
           <div>
             <p className="font-medium text-[#223A5E]">{o.title}</p>
             <p className="text-sm text-[#4D79A8]">
               {money.format(o.amount)}
-              {o.slaMinutes ? ` · SLA ${o.slaMinutes} min` : ''} · {o.status}
+              {o.slaMinutes ? ` · SLA ${o.slaMinutes} min` : ''}
             </p>
           </div>
-          <span
-            className={`inline-block rounded-full px-3 py-1 text-sm font-medium capitalize ${SLA_STYLES[o.slaState]}`}
-          >
-            {o.slaState}
-          </span>
+          <div className="flex items-center gap-3">
+            <span
+              className={`inline-block rounded-full px-3 py-1 text-sm font-medium capitalize ${SLA_STYLES[o.slaState]}`}
+            >
+              {o.slaState}
+            </span>
+            <StatusToggle id={o.id} status={o.status} onChanged={onChanged} />
+          </div>
         </li>
       ))}
     </ul>
@@ -486,13 +493,13 @@ export default function FoodDashboard() {
           <DeliverySLA sla={deliverySLA} />
         </Card>
 
-        {/* Live order / SLA feed */}
+        {/* Live order / SLA feed (Day 12: admin status toggle) */}
         {isLive && (
           <Card
             title="Live order / SLA feed"
-            subtitle="Newest orders from your workspace"
+            subtitle="Newest orders from your workspace. Admins can change status."
           >
-            <LiveSlaFeed feed={slaFeed} />
+            <LiveSlaFeed feed={slaFeed} onChanged={reload} />
           </Card>
         )}
 
