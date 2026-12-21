@@ -82,6 +82,7 @@ router.post('/verify-demo-otp', async (req, res) => {
 
     const token = jwt.sign({
       accountId: String(account._id),
+      role: "Admin",
       tenantId: String(tenant._id),
       subdomain: account.subdomain,
       businessDomain: account.domain,
@@ -139,6 +140,7 @@ router.post('/login', async (req, res) => {
     if (!secret) return res.status(500).json({ success: false, message: 'JWT_SECRET is not configured on the server.' });
     const token = jwt.sign({
       accountId: String(account._id),
+      role: "Admin",
       tenantId: String(tenant._id),
       subdomain: account.subdomain,
       businessDomain: account.domain,
