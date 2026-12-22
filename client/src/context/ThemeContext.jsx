@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import api, { getStoredTenantSubdomain, getTenantSlug, getTenantSubdomain } from "../api.js";
 
@@ -81,33 +81,62 @@ export function ThemeProvider({ children }) {
   const { pathname } = useLocation();
   const [mode, setMode] = useState(getSavedTheme);
   const tenant = useMemo(() => resolveTenantCategory(pathname), [pathname]);
+  const tenantSubdomain = getTenantSubdomain() || getStoredTenantSubdomain();
   const [theme, setTheme] = useState(sharedTheme);
   const [brand, setBrand] = useState({ brandName: "", logoUrl: "" });
   const [isTenantConfigLoading, setIsTenantConfigLoading] = useState(false);
 
-  useEffect(() => {
-    let isActive = true;
-    const tenantSubdomain = getTenantSubdomain() || getStoredTenantSubdomain();
-
+  // Public API: re-fetch the latest tenant branding whenever settings are saved.
+  const refreshTenantTheme = useCallback(async () => {
     if (!tenantSubdomain) {
       setTheme(sharedTheme);
       setBrand({ brandName: "", logoUrl: "" });
       setIsTenantConfigLoading(false);
-      return () => { isActive = false; };
+      return false;
     }
 
-    const fetchTenantConfig = async () => {
+    setIsTenantConfigLoading(true);
+    try {
+      const response = await api.get("/tenant/public-config", {
+        headers: { "X-Tenant-Subdomain": tenantSubdomain },
+      });
+      const nextTheme = createTenantTheme(response.data);
+      setTheme(nextTheme);
+      setBrand({ brandName: nextTheme.brandName, logoUrl: nextTheme.logoUrl });
+      return true;
+    } catch (error) {
+      console.error(
+        "Unable to refresh tenant public configuration:",
+        error?.response?.data?.message || error.message,
+      );
+      return false;
+    } finally {
+      setIsTenantConfigLoading(false);
+    }
+  }, [tenantSubdomain]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadTheme() {
+      if (!tenantSubdomain) {
+        setTheme(sharedTheme);
+        setBrand({ brandName: "", logoUrl: "" });
+        setIsTenantConfigLoading(false);
+        return;
+      }
+
       setIsTenantConfigLoading(true);
       try {
         const response = await api.get("/tenant/public-config", {
           headers: { "X-Tenant-Subdomain": tenantSubdomain },
         });
-        if (!isActive) return;
+        if (!active) return;
         const nextTheme = createTenantTheme(response.data);
         setTheme(nextTheme);
         setBrand({ brandName: nextTheme.brandName, logoUrl: nextTheme.logoUrl });
       } catch (error) {
-        if (!isActive) return;
+        if (!active) return;
         console.error(
           "Unable to load tenant public configuration:",
           error?.response?.data?.message || error.message,
@@ -115,13 +144,13 @@ export function ThemeProvider({ children }) {
         setTheme(sharedTheme);
         setBrand({ brandName: "", logoUrl: "" });
       } finally {
-        if (isActive) setIsTenantConfigLoading(false);
+        if (active) setIsTenantConfigLoading(false);
       }
-    };
+    }
 
-    fetchTenantConfig();
-    return () => { isActive = false; };
-  }, [pathname]);
+    loadTheme();
+    return () => { active = false; };
+  }, [pathname, tenantSubdomain]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -138,9 +167,10 @@ export function ThemeProvider({ children }) {
     mode,
     isDark: mode === "dark",
     toggleTheme,
+    refreshTenantTheme,
     isTenantResolved: Boolean(tenant),
     isTenantConfigLoading,
-  }), [tenant, theme, brand, mode, isTenantConfigLoading]);
+  }), [tenant, theme, brand, mode, isTenantConfigLoading, refreshTenantTheme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

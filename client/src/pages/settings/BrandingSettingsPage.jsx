@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CheckCircle2, Image as ImageIcon, LoaderCircle, Palette, Save, UploadCloud } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api, { getStoredTenantSubdomain, getTenantSubdomain } from "../../api.js";
+import { useTheme } from "../../context/ThemeContext.jsx";
 
 const DEFAULT_PRIMARY = "#223A5E";
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -18,6 +19,7 @@ function normalizeHex(value) {
 export default function BrandingSettingsPage() {
   const { domain = "" } = useParams();
   const navigate = useNavigate();
+  const { refreshTenantTheme } = useTheme();
   const tenantSubdomain = getTenantSubdomain() || getStoredTenantSubdomain();
 
   const [logoUrl, setLogoUrl] = useState("");
@@ -113,7 +115,16 @@ export default function BrandingSettingsPage() {
         setLogoUrl(updatedTenant.theme.logoUrl || "");
         setPrimaryColor(normalizeHex(updatedTenant.theme.primaryColor) || normalizedColor);
       }
-      setMessage({ type: "success", text: "Branding settings saved successfully." });
+
+      // Re-fetch the persisted tenant config so ThemeContext and CSS variables
+      // immediately reflect the saved logo and primary color throughout the app.
+      const themeRefreshed = await refreshTenantTheme();
+      setMessage({
+        type: themeRefreshed ? "success" : "error",
+        text: themeRefreshed
+          ? "Branding saved successfully. Your workspace theme has been refreshed."
+          : "Branding was saved, but the theme could not be refreshed. Please reload the page.",
+      });
     } catch (error) {
       const status = error.response?.status;
       const serverMessage = error.response?.data?.message;
