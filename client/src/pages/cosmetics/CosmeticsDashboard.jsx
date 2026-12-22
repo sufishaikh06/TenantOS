@@ -2,23 +2,41 @@ import { useEffect, useState } from 'react';
 import Navbar from '../../components/Navbar';
 import Sidebar from '../../components/Sidebar';
 
+const initialForm = {
+  id: '',
+  name: '',
+  brandId: '',
+  categoryId: '',
+  description: '',
+  variantId: '',
+  sku: '',
+  size: '',
+  shade: '',
+  sellingPrice: '',
+};
+
 function CosmeticsDashboard({ role = 'Manager' }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tenant, setTenant] = useState(null);
 
-  // Fetch active tenant configuration
+  const [form, setForm] = useState(initialForm);
+  const [submitting, setSubmitting] = useState(false);
+  const [formMessage, setFormMessage] = useState('');
+  const [formError, setFormError] = useState('');
+
+  const tenantHeaders = {
+    'x-tenant-subdomain': import.meta.env.VITE_TENANT_SUBDOMAIN,
+  };
+
+  // Fetch tenant configuration
   useEffect(() => {
     const fetchTenant = async () => {
       try {
         const response = await fetch(
           'http://localhost:5000/api/tenant/public-config',
-          {
-            headers: {
-              'x-tenant-subdomain': import.meta.env.VITE_TENANT_SUBDOMAIN,
-            },
-          }
+          { headers: tenantHeaders }
         );
 
         const result = await response.json();
@@ -42,11 +60,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
       try {
         const response = await fetch(
           'http://localhost:5000/api/workspace/items',
-          {
-            headers: {
-              'x-tenant-subdomain': import.meta.env.VITE_TENANT_SUBDOMAIN,
-            },
-          }
+          { headers: tenantHeaders }
         );
 
         const result = await response.json();
@@ -66,6 +80,78 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     fetchProducts();
   }, []);
 
+  // Handle form field changes
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setFormMessage('');
+    setFormError('');
+  };
+
+  // Submit a new Cosmetics product
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setSubmitting(true);
+    setFormMessage('');
+    setFormError('');
+
+    try {
+      const productData = {
+        id: form.id.trim(),
+        name: form.name.trim(),
+        brandId: form.brandId.trim(),
+        categoryId: form.categoryId.trim(),
+        description: form.description.trim(),
+        variants: [
+          {
+            variantId: form.variantId.trim(),
+            sku: form.sku.trim(),
+            size: form.size.trim(),
+            shade: form.shade.trim(),
+            sellingPrice: Number(form.sellingPrice),
+            isActive: true,
+          },
+        ],
+      };
+
+      const response = await fetch(
+        'http://localhost:5000/api/workspace/items',
+        {
+          method: 'POST',
+          headers: {
+            ...tenantHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(productData),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to create product.');
+      }
+
+      // Update dashboard without refreshing the page
+      setProducts((previous) => [result.data, ...previous]);
+
+      setForm(initialForm);
+
+      setFormMessage('Product created successfully!');
+
+    } catch (err) {
+      setFormError(err.message || 'Unable to create product.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // Calculate live dashboard metrics
   const totalProducts = products.length;
 
@@ -78,23 +164,29 @@ function CosmeticsDashboard({ role = 'Manager' }) {
   ).size;
 
   const activeSKUs = products.reduce((total, product) => {
-    const variants = Array.isArray(product.variants) ? product.variants : [];
+    const variants = Array.isArray(product.variants)
+      ? product.variants
+      : [];
 
     return (
       total +
-      variants.filter((variant) => variant.isActive !== false && variant.sku).length
+      variants.filter(
+        (variant) => variant.isActive !== false && variant.sku
+      ).length
     );
   }, 0);
 
-  // Prepare live SKU feed
+  // Prepare SKU feed
   const skuFeed = products.flatMap((product) =>
-    (Array.isArray(product.variants) ? product.variants : []).map((variant) => ({
-      ...variant,
-      productId: product.id,
-      productName: product.name,
-      brandId: product.brandId,
-      categoryId: product.categoryId,
-    }))
+    (Array.isArray(product.variants) ? product.variants : []).map(
+      (variant) => ({
+        ...variant,
+        productId: product.id,
+        productName: product.name,
+        brandId: product.brandId,
+        categoryId: product.categoryId,
+      })
+    )
   );
 
   const companyName =
@@ -129,7 +221,6 @@ function CosmeticsDashboard({ role = 'Manager' }) {
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)]">
 
-      {/* Tenant Navbar */}
       <Navbar
         companyName={companyName}
         userName="Noor"
@@ -140,7 +231,6 @@ function CosmeticsDashboard({ role = 'Manager' }) {
 
       <div className="flex">
 
-        {/* Tenant Sidebar */}
         <Sidebar
           role={role}
           companyName={companyName}
@@ -160,8 +250,188 @@ function CosmeticsDashboard({ role = 'Manager' }) {
             </p>
           </div>
 
-          {/* Live Dashboard Summary Cards */}
+          {/* Product Creation Form */}
+          <section className="mt-8 rounded-xl border border-[var(--color-pale-blue)] bg-white p-6 shadow-sm">
+
+            <h2 className="mb-5 text-2xl font-bold text-[var(--color-navy)]">
+              Add New Product
+            </h2>
+
+            {formMessage && (
+              <p className="mb-4 rounded-lg bg-green-50 p-3 text-green-700">
+                {formMessage}
+              </p>
+            )}
+
+            {formError && (
+              <p className="mb-4 rounded-lg bg-red-50 p-3 text-red-600">
+                {formError}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmit}>
+
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Product ID *
+                  </label>
+                  <input
+                    name="id"
+                    value={form.id}
+                    onChange={handleChange}
+                    placeholder="COS003"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Product Name *
+                  </label>
+                  <input
+                    name="name"
+                    value={form.name}
+                    onChange={handleChange}
+                    placeholder="Vitamin C Serum"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Brand ID *
+                  </label>
+                  <input
+                    name="brandId"
+                    value={form.brandId}
+                    onChange={handleChange}
+                    placeholder="BRAND001"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Category ID *
+                  </label>
+                  <input
+                    name="categoryId"
+                    value={form.categoryId}
+                    onChange={handleChange}
+                    placeholder="CAT001"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Variant ID *
+                  </label>
+                  <input
+                    name="variantId"
+                    value={form.variantId}
+                    onChange={handleChange}
+                    placeholder="VAR001"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    SKU *
+                  </label>
+                  <input
+                    name="sku"
+                    value={form.sku}
+                    onChange={handleChange}
+                    placeholder="SERUM-30ML"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Size *
+                  </label>
+                  <input
+                    name="size"
+                    value={form.size}
+                    onChange={handleChange}
+                    placeholder="30 ml"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Shade
+                  </label>
+                  <input
+                    name="shade"
+                    value={form.shade}
+                    onChange={handleChange}
+                    placeholder="Optional"
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium">
+                    Selling Price (₹) *
+                  </label>
+                  <input
+                    type="number"
+                    name="sellingPrice"
+                    value={form.sellingPrice}
+                    onChange={handleChange}
+                    placeholder="499"
+                    min="0"
+                    step="0.01"
+                    required
+                    className="w-full rounded-lg border p-3"
+                  />
+                </div>
+
+              </div>
+
+              <div className="mt-5">
+                <label className="mb-2 block text-sm font-medium">
+                  Product Description
+                </label>
+
+                <textarea
+                  name="description"
+                  value={form.description}
+                  onChange={handleChange}
+                  placeholder="Enter product description..."
+                  rows="3"
+                  className="w-full rounded-lg border p-3"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-6 rounded-lg bg-[var(--color-navy)] px-6 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? 'Saving Product...' : 'Add Product'}
+              </button>
+
+            </form>
+          </section>
+
+          {/* Dashboard Summary Cards */}
           <section className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+
             {dashboardCards.map((card) => (
               <div
                 key={card.title}
@@ -180,18 +450,18 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                 </p>
               </div>
             ))}
+
           </section>
 
-          {/* Live Cosmetics SKU Feed */}
+          {/* Cosmetics SKU Feed */}
           <section className="mt-10">
+
             <h2 className="mb-5 text-2xl font-bold text-[var(--color-navy)]">
               Cosmetics SKU Feed
             </h2>
 
             {loading && (
-              <p className="text-[var(--color-deep-blue)]">
-                Loading SKU records...
-              </p>
+              <p>Loading SKU records...</p>
             )}
 
             {error && (
@@ -207,8 +477,11 @@ function CosmeticsDashboard({ role = 'Manager' }) {
             )}
 
             {!loading && !error && skuFeed.length > 0 && (
+
               <div className="overflow-x-auto rounded-xl border border-[var(--color-pale-blue)] bg-white shadow-sm">
+
                 <table className="w-full text-left">
+
                   <thead className="bg-[var(--color-ice-white)]">
                     <tr>
                       <th className="p-4">SKU</th>
@@ -251,9 +524,11 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                       </tr>
                     ))}
                   </tbody>
+
                 </table>
               </div>
             )}
+
           </section>
 
         </main>
