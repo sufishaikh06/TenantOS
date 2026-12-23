@@ -3,6 +3,9 @@ import "./LandingPage.css";
 import BrandLogo from "../../components/BrandLogo";
 import ThemeToggle from "../../components/ThemeToggle";
 import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import api, { getTenantSubdomain } from "../../api.js";
+import { useTheme } from "../../context/ThemeContext.jsx";
 
 const domains = [
   {
@@ -176,9 +179,195 @@ function DashboardPreview() {
   );
 }
 
-function LandingPage() {
+
+const CONTRAST_FALLBACK = "#223A5E";
+const LIGHT_SURFACE = "#FFFFFF";
+const DARK_TEXT = "#102B4D";
+
+function hexToRgb(color) {
+  if (typeof color !== "string") return null;
+  const value = color.trim().replace(/^#/, "");
+  if (!/^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value)) return null;
+  const normalized = value.length === 3
+    ? value.split("").map((part) => part + part).join("")
+    : value;
+  return {
+    r: parseInt(normalized.slice(0, 2), 16),
+    g: parseInt(normalized.slice(2, 4), 16),
+    b: parseInt(normalized.slice(4, 6), 16),
+  };
+}
+
+function relativeLuminance(color) {
+  const rgb = hexToRgb(color);
+  if (!rgb) return null;
+  const channels = [rgb.r, rgb.g, rgb.b].map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(firstColor, secondColor) {
+  const first = relativeLuminance(firstColor);
+  const second = relativeLuminance(secondColor);
+  if (first === null || second === null) return 0;
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function getContrastSafeBrand(primaryColor) {
+  const requestedColor = hexToRgb(primaryColor) ? primaryColor : CONTRAST_FALLBACK;
+  const safePrimary = contrastRatio(requestedColor, LIGHT_SURFACE) >= 4.5
+    ? requestedColor
+    : CONTRAST_FALLBACK;
+  const whiteContrast = contrastRatio("#FFFFFF", safePrimary);
+  const safeText = whiteContrast >= 4.5 ? "#FFFFFF" : DARK_TEXT;
+
+  return {
+    primary: safePrimary,
+    text: safeText,
+    usedFallback: safePrimary.toUpperCase() !== requestedColor.toUpperCase(),
+  };
+}
+
+function InvalidSubdomainScreen({ subdomain, reason, brand }) {
+  const isUnavailable = reason === "unavailable";
   return (
-    <main className="tenantos-landing">
+    <main
+      className="min-h-screen flex items-center justify-center px-5 py-12"
+      style={{ backgroundColor: "#F3F8FD", color: "#223A5E" }}
+    >
+      <section
+        role="alert"
+        aria-live="assertive"
+        className="w-full max-w-xl rounded-3xl border border-[#D0E1F2] bg-white p-8 text-center shadow-2xl sm:p-10"
+      >
+        <div
+          className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-bold"
+          style={{ backgroundColor: brand.primary, color: brand.text }}
+          aria-hidden="true"
+        >
+          !
+        </div>
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#6E9ECC]">TenantOS workspace</p>
+        <h1 className="mt-3 text-2xl font-extrabold text-[#223A5E] sm:text-3xl">
+          {isUnavailable ? "Workspace could not be verified" : "Workspace not found"}
+        </h1>
+        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#526B87]">
+          {isUnavailable
+            ? "We couldn't verify this workspace right now. Please check your connection and try again."
+            : "The subdomain you entered does not match an active TenantOS workspace. Check the address or return to the main website."}
+        </p>
+        <div className="mt-5 rounded-xl bg-[#F3F8FD] px-4 py-3 text-sm">
+          <span className="text-[#71859B]">Requested workspace: </span>
+          <strong className="break-all text-[#223A5E]">{subdomain}</strong>
+        </div>
+        <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+          <a
+            href="/"
+            className="inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-bold transition hover:brightness-95 focus:outline-none focus:ring-4 focus:ring-[#D0E1F2]"
+            style={{ backgroundColor: brand.primary, color: brand.text }}
+          >
+            Go to TenantOS homepage
+          </a>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center justify-center rounded-xl border border-[#B9CEE3] bg-white px-5 py-3 text-sm font-bold text-[#223A5E] transition hover:bg-[#F3F8FD] focus:outline-none focus:ring-4 focus:ring-[#D0E1F2]"
+          >
+            Try again
+          </button>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function LandingPage() {
+  const { theme } = useTheme();
+  const tenantSubdomain = getTenantSubdomain();
+  const [subdomainStatus, setSubdomainStatus] = useState("checking");
+  const [subdomainError, setSubdomainError] = useState("");
+
+  const brand = useMemo(
+    () => getContrastSafeBrand(theme?.colors?.primary || CONTRAST_FALLBACK),
+    [theme?.colors?.primary],
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    // The root domain and localhost landing page should render normally.
+    if (!tenantSubdomain) {
+      setSubdomainStatus("valid");
+      setSubdomainError("");
+      return () => { active = false; };
+    }
+
+    async function verifyTenantSubdomain() {
+      setSubdomainStatus("checking");
+      setSubdomainError("");
+
+      try {
+        const response = await api.get("/tenant/public-config", {
+          headers: { "X-Tenant-Subdomain": tenantSubdomain },
+        });
+
+        if (!active) return;
+        if (response.data?.success && response.data?.tenant?.subdomain) {
+          setSubdomainStatus("valid");
+        } else {
+          setSubdomainStatus("invalid");
+        }
+      } catch (error) {
+        if (!active) return;
+        if (error.response?.status === 404 || error.response?.status === 400) {
+          setSubdomainStatus("invalid");
+          setSubdomainError(error.response?.data?.message || "");
+        } else {
+          setSubdomainStatus("unavailable");
+          setSubdomainError(error.response?.data?.message || error.message || "");
+        }
+      }
+    }
+
+    verifyTenantSubdomain();
+    return () => { active = false; };
+  }, [tenantSubdomain]);
+
+  if (tenantSubdomain && subdomainStatus === "checking") {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-[#F3F8FD] px-5 text-[#223A5E]">
+        <div className="text-center" role="status" aria-live="polite">
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-[#D0E1F2] border-t-[#223A5E]" />
+          <p className="text-sm font-semibold">Checking TenantOS workspace...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (tenantSubdomain && (subdomainStatus === "invalid" || subdomainStatus === "unavailable")) {
+    return (
+      <InvalidSubdomainScreen
+        subdomain={tenantSubdomain}
+        reason={subdomainStatus}
+        details={subdomainError}
+        brand={brand}
+      />
+    );
+  }
+
+  return (
+    <main
+      className="tenantos-landing"
+      style={{
+        "--landing-safe-primary": brand.primary,
+        "--landing-safe-primary-text": brand.text,
+      }}
+      data-contrast-fallback={brand.usedFallback ? "true" : "false"}
+    >
       <div className="page-atmosphere" aria-hidden="true">
         <span className="atmosphere-orb orb-a" />
         <span className="atmosphere-orb orb-b" />
