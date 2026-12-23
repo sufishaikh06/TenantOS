@@ -1,9 +1,11 @@
+const jwt = require('jsonwebtoken');
 const Tenant = require('../models/master/Tenant');
 const { getTenantConnection } = require('../utils/connectionManager');
 
 /**
  * Resolves the active tenant from the `x-tenant-subdomain` header
- * or request hostname, and attaches `req.tenant` and `req.tenantDb`.
+ * or request hostname, validates cross-tenant JWT claims when a Bearer
+ * token is present, and attaches `req.tenant`, `req.tenantDb`, and `req.user`.
  */
 const resolveTenant = async (req, res, next) => {
   try {
@@ -37,6 +39,46 @@ const resolveTenant = async (req, res, next) => {
       });
     }
 
+    // Cross-tenant JWT verification when an Authorization Bearer token is supplied
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      const jwtSecret = process.env.JWT_SECRET;
+
+      if (!jwtSecret) {
+        return res.status(500).json({
+          success: false,
+          message: 'Server authentication configuration error: JWT_SECRET is not set.',
+        });
+      }
+
+      let decoded;
+      try {
+        decoded = jwt.verify(token, jwtSecret);
+      } catch (jwtErr) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid or expired authentication token.',
+        });
+      }
+
+      const tokenTenantId = decoded.tenantId ? String(decoded.tenantId) : null;
+      const tokenSubdomain = decoded.subdomain ? String(decoded.subdomain).toLowerCase().trim() : null;
+      const resolvedTenantId = String(tenant._id);
+
+      const idMismatch = tokenTenantId && tokenTenantId !== resolvedTenantId;
+      const subdomainMismatch = tokenSubdomain && tokenSubdomain !== tenant.subdomain;
+
+      if (idMismatch || subdomainMismatch || (!tokenTenantId && !tokenSubdomain)) {
+        return res.status(403).json({
+          success: false,
+          message: `Cross-tenant access denied: token is not authorized for workspace "${tenant.subdomain}".`,
+        });
+      }
+
+      req.user = decoded;
+    }
+
     const tenantDb = await getTenantConnection(tenant);
 
     req.tenant = tenant;
@@ -52,3 +94,4 @@ const resolveTenant = async (req, res, next) => {
 };
 
 module.exports = { resolveTenant };
+

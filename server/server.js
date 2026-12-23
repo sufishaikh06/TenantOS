@@ -3,12 +3,17 @@ const express = require('express');
 const cors = require('cors');
 const connectMasterDB = require('./config/db');
 const { resolveTenant } = require('./middleware/tenantResolver');
-
+const workspaceRoutes = require('./routes/workspaceRoutes');
+const authRoutes = require('./routes/authRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
+const tenantAdminRoutes = require('./routes/tenantAdminRoutes');
+
 
 app.use(cors());
 app.use(express.json());
+app.use('/api/auth', authRoutes);
+app.use('/api/workspace', resolveTenant, workspaceRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({
@@ -30,6 +35,8 @@ app.get('/api/tenant/public-config', resolveTenant, (req, res) => {
     },
   });
 });
+
+app.use('/api/tenant', tenantAdminRoutes);
 
 const startServer = async () => {
   await connectMasterDB();
