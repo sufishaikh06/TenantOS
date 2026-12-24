@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, Utensils, Sparkles, GraduationCap } from "lucide-react";
 import "./LoginPage.css";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
-import api, { storeAuthSession } from "../../api.js";
+import api, { clearAuthSession, storeAuthSession } from "../../api.js";
 
 const domainDetails = {
   food: { name: "FOOD DOMAIN", icon: Utensils, image: "/domain-images/food.webp", alt: "Food restaurant illustration", dashboard: "/dashboard/food" },
@@ -31,9 +31,13 @@ export default function LoginPage() {
     event.preventDefault();
     if (isSubmitting) return;
 
+    const previousDomain = window.sessionStorage.getItem("tenantos-business-domain")
+      || window.localStorage.getItem("tenantos-business-domain");
+    if (previousDomain && previousDomain !== businessDomain) clearAuthSession();
+
     const normalizedEmail = email.trim().toLowerCase();
     const nextErrors = {};
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) nextErrors.email = "Enter a valid company email.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) nextErrors.email = "Enter a valid company email.";
     if (password.length < 8) nextErrors.password = "Password must contain at least 8 characters.";
     setErrors(nextErrors);
     setMessage("");

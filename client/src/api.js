@@ -5,6 +5,7 @@ const TOKEN_KEY = "tenantos-token";
 const USER_KEY = "tenantos-user";
 const TENANT_KEY = "tenantos-tenant";
 const DOMAIN_KEY = "tenantos-business-domain";
+const ACTIVE_TENANT_KEY = "tenantos-active-subdomain";
 
 export function getTenantSubdomain(hostname) {
   const host = String(hostname ?? (typeof window !== "undefined" ? window.location.hostname : ""))
@@ -33,7 +34,12 @@ export function getStoredTenantSubdomain() {
   try {
     const raw = window.localStorage.getItem(TENANT_KEY) || window.sessionStorage.getItem(TENANT_KEY);
     const tenant = raw ? JSON.parse(raw) : null;
-    return typeof tenant?.subdomain === "string" ? tenant.subdomain.toLowerCase().trim() : null;
+    const fromTenant = typeof tenant?.subdomain === "string" ? tenant.subdomain.toLowerCase().trim() : "";
+    const fromActiveKey = window.localStorage.getItem(ACTIVE_TENANT_KEY)
+      || window.sessionStorage.getItem(ACTIVE_TENANT_KEY)
+      || "";
+    const resolved = fromTenant || fromActiveKey.trim().toLowerCase();
+    return resolved || null;
   } catch {
     return null;
   }
@@ -70,8 +76,13 @@ export function storeAuthSession({ token, user, tenant, rememberMe = false, busi
   const storage = rememberMe ? window.localStorage : window.sessionStorage;
   storage.setItem(TOKEN_KEY, token);
   if (user) storage.setItem(USER_KEY, JSON.stringify(user));
-  if (tenant) storage.setItem(TENANT_KEY, JSON.stringify(tenant));
-  if (businessDomain) storage.setItem(DOMAIN_KEY, businessDomain);
+  if (tenant) {
+    storage.setItem(TENANT_KEY, JSON.stringify(tenant));
+    if (typeof tenant.subdomain === "string" && tenant.subdomain.trim()) {
+      storage.setItem(ACTIVE_TENANT_KEY, tenant.subdomain.trim().toLowerCase());
+    }
+  }
+  if (businessDomain) storage.setItem(DOMAIN_KEY, businessDomain.toLowerCase());
 }
 
 export function getAuthToken() {
@@ -81,8 +92,31 @@ export function getAuthToken() {
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
   [window.localStorage, window.sessionStorage].forEach((storage) => {
-    [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY].forEach((key) => storage.removeItem(key));
+    [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY, ACTIVE_TENANT_KEY].forEach((key) => storage.removeItem(key));
   });
+}
+
+// Shared logout cleanup: remove both persistent and tab-scoped auth state.
+export function logoutTenantSession(redirectTo = "/select-domain") {
+  clearAuthSession();
+  if (typeof window !== "undefined" && redirectTo) window.location.assign(redirectTo);
+}
+
+// Never reuse a token from a different tenant subdomain.
+export function syncTenantSessionWithHost() {
+  if (typeof window === "undefined") return false;
+  const hostTenant = getTenantSubdomain();
+  if (!hostTenant || !getAuthToken()) return false;
+
+  const sessionTenant = getStoredTenantSubdomain();
+  const activeTenant = readStoredValue(ACTIVE_TENANT_KEY);
+  const expectedTenant = sessionTenant || activeTenant;
+
+  if (!expectedTenant || expectedTenant.toLowerCase() !== hostTenant.toLowerCase()) {
+    clearAuthSession();
+    return true;
+  }
+  return false;
 }
 
 export function getStoredBusinessDomain() {
@@ -93,6 +127,9 @@ export function storeSelectedBusinessDomain(domain) {
   if (typeof window === "undefined") return;
   const normalized = String(domain || "").toLowerCase();
   if (!["food", "cosmetics", "education"].includes(normalized)) return;
+
+  const currentDomain = getStoredBusinessDomain();
+  if (currentDomain && currentDomain !== normalized) clearAuthSession();
   window.sessionStorage.setItem(DOMAIN_KEY, normalized);
 }
 
@@ -103,13 +140,24 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  // Clear stale tenant credentials before any request can send them to another host.
+  syncTenantSessionWithHost();
   config.headers = config.headers || {};
   const requestUrl = String(config.url || "");
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/i.test(requestUrl);
 
-  const tenant = getTenantSubdomain();
-  if (!isLoginRequest && tenant) config.headers["X-Tenant-Subdomain"] = tenant;
-  else delete config.headers["X-Tenant-Subdomain"];
+  // Localhost development has no tenant subdomain in the hostname. In that
+  // case, use the subdomain returned by login and stored in the auth session.
+  // Preserve an explicitly supplied header as a final fallback rather than
+  // deleting it (Branding Settings and ThemeContext pass this header directly).
+  if (isLoginRequest) {
+    delete config.headers["X-Tenant-Subdomain"];
+  } else {
+    const tenant = getTenantSubdomain() || getStoredTenantSubdomain();
+    const explicitTenant = config.headers["X-Tenant-Subdomain"] || config.headers["x-tenant-subdomain"];
+    const resolvedTenant = tenant || explicitTenant;
+    if (resolvedTenant) config.headers["X-Tenant-Subdomain"] = String(resolvedTenant).trim().toLowerCase();
+  }
 
   if (isLoginRequest) {
     delete config.headers.Authorization;

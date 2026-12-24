@@ -69,12 +69,29 @@ function createTenantTheme(config) {
 
 function applyCssVariables(theme) {
   const root = document.documentElement;
-  Object.entries(theme.colors).forEach(([key, value]) => {
+  const primary = theme.colors.primary || sharedTheme.colors.primary;
+  // Keep the tenant's chosen color as the main brand color and derive a
+  // coordinated blue palette for existing pages that consume the shared
+  // navy/blue CSS variables. color-mix keeps the shades readable and avoids
+  // replacing neutral surfaces or the light/dark mode backgrounds.
+  const palette = {
+    ...theme.colors,
+    primary,
+    primaryHover: `color-mix(in srgb, ${primary} 82%, #000000)`,
+    accent: primary,
+    navy: primary,
+    deepBlue: `color-mix(in srgb, ${primary} 78%, #ffffff)`,
+    midBlue: `color-mix(in srgb, ${primary} 62%, #ffffff)`,
+    skyBlue: `color-mix(in srgb, ${primary} 45%, #ffffff)`,
+    softBlue: `color-mix(in srgb, ${primary} 28%, #ffffff)`,
+    paleBlue: `color-mix(in srgb, ${primary} 14%, #ffffff)`,
+  };
+  Object.entries(palette).forEach(([key, value]) => {
     const cssKey = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
     root.style.setProperty(`--color-${cssKey}`, value);
   });
   root.style.setProperty("--font-family-base", theme.fontFamily);
-  root.style.setProperty("--text-primary", theme.colors.primary);
+  root.style.setProperty("--text-primary", primary);
 }
 
 export function ThemeProvider({ children }) {
@@ -155,6 +172,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = mode;
+    root.style.setProperty("--bg-canvas", mode === "dark" ? "#101D30" : "#F3F8FD");
     applyCssVariables(theme);
     try { window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* storage may be unavailable */ }
   }, [mode, theme]);

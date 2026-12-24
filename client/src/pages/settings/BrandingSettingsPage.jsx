@@ -50,7 +50,7 @@ export default function BrandingSettingsPage() {
       if (!tenantSubdomain) {
         setMessage({
           type: "error",
-          text: "Tenant workspace was not found in this browser session. Please log in again.",
+          text: "Tenant workspace was not found in this browser session. Log out and sign in again so the tenant workspace can be loaded.",
         });
         setIsLoading(false);
         return;
@@ -144,9 +144,9 @@ export default function BrandingSettingsPage() {
   const previewColor = normalizedColor || DEFAULT_PRIMARY;
 
   return (
-    <main className="min-h-screen bg-[#F3F8FD] px-4 py-8 sm:px-6 lg:px-8">
+    <main className="branding-settings-page min-h-screen bg-[#F3F8FD] px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
       <div className="mx-auto max-w-6xl">
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-6 flex flex-col items-start justify-between gap-4 sm:mb-7 sm:flex-row sm:items-center">
           <div>
             <Link
               to={domain ? `/dashboard/${domain}` : "/select-domain"}
@@ -155,7 +155,7 @@ export default function BrandingSettingsPage() {
               <ArrowLeft size={16} /> Back to workspace
             </Link>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#6E9ECC]">Workspace administration</p>
-            <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-[#223A5E]">Branding settings</h1>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#223A5E] sm:text-3xl">Branding settings</h1>
             <p className="mt-2 text-sm text-[#526B87]">Customize your workspace logo and primary brand color.</p>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-[#D0E1F2] bg-white px-4 py-2 text-sm font-semibold text-[#355982]">
@@ -177,8 +177,8 @@ export default function BrandingSettingsPage() {
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
-          <form onSubmit={handleSave} className="space-y-6 rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:p-7">
+        <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.85fr)]">
+          <form onSubmit={handleSave} className="min-w-0 space-y-5 rounded-2xl border border-[#D0E1F2] bg-white p-4 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:space-y-6 sm:p-6 lg:p-7">
             <section>
               <div className="mb-4 flex items-center gap-3">
                 <div className="rounded-xl bg-[#EAF3FC] p-3 text-[#355982]"><ImageIcon size={21} /></div>
@@ -280,7 +280,7 @@ export default function BrandingSettingsPage() {
             </button>
           </form>
 
-          <aside className="h-fit rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:p-7">
+          <aside className="h-fit min-w-0 rounded-2xl border border-[#D0E1F2] bg-white p-4 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:p-6 lg:p-7">
             <div className="mb-5">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#6E9ECC]">Live preview</p>
               <h2 className="mt-1 text-xl font-extrabold text-[#223A5E]">Your workspace identity</h2>

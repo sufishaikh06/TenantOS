@@ -57,3 +57,205 @@ button { cursor: pointer; }
   background: var(--surface-page);
   color: var(--text-primary);
 }
+
+
+/* Dark theme: apply the selected mode to existing dashboard components too.
+   These overrides intentionally preserve the existing layout and component styles. */
+:root[data-theme="dark"] body {
+  background: #101D30;
+  color: #F3F8FD;
+}
+:root[data-theme="dark"] .tenant-app-header {
+  background: rgba(16, 29, 48, .96) !important;
+  border-color: rgba(159, 192, 227, .22) !important;
+}
+:root[data-theme="dark"] .tenant-app-header a { color: #D0E1F2; }
+:root[data-theme="dark"] main,
+:root[data-theme="dark"] [class*="bg-[var(--bg-canvas)]"] {
+  background-color: #101D30 !important;
+}
+:root[data-theme="dark"] [class*="bg-white"],
+:root[data-theme="dark"] [class*="bg-[#FAFCFE]"],
+:root[data-theme="dark"] [class*="bg-[#FFFFFF]"] {
+  background-color: #192B43 !important;
+}
+:root[data-theme="dark"] [class*="border-[#D0E1F2]"],
+:root[data-theme="dark"] [class*="border-[#E6EFF8]"] {
+  border-color: rgba(159, 192, 227, .24) !important;
+}
+:root[data-theme="dark"] [class*="text-[#223A5E]"],
+:root[data-theme="dark"] [class*="text-[#355982]"],
+:root[data-theme="dark"] [class*="text-[#526B87]"],
+:root[data-theme="dark"] [class*="text-gray-600"],
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3 {
+  color: #E6F0FA !important;
+}
+:root[data-theme="dark"] [class*="text-[#6E9ECC]"],
+:root[data-theme="dark"] [class*="text-[#8AA4BF]"] {
+  color: #AFC5DD !important;
+}
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  color: #E6F0FA !important;
+  background-color: #14243A !important;
+  border-color: rgba(159, 192, 227, .28) !important;
+}
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder { color: #91A9C3 !important; }
+:root[data-theme="dark"] [class*="bg-[#EAF3FB]"],
+:root[data-theme="dark"] [class*="bg-[#F3F8FD]"],
+:root[data-theme="dark"] [class*="bg-[#FAFCFE]"] {
+  background-color: #223A5E !important;
+}
+:root[data-theme="dark"] [class*="shadow-"] {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18) !important;
+}
+
+
+/* Consistent typography: every route inherits the same font used by the landing page. */
+html,
+body,
+#root,
+#root * {
+  font-family: var(--font-family-base, Arial, Helvetica, sans-serif);
+}
+
+/* Education workspace: dark mode must darken the cards themselves, not only the page shell.
+   Keep semantic status colours (Active / On Leave) readable and unchanged. */
+:root[data-theme="dark"] .education-dashboard {
+  background: #101D30 !important;
+  color: #EAF2FB !important;
+}
+:root[data-theme="dark"] .education-dashboard section:not(:first-child),
+:root[data-theme="dark"] .education-dashboard article {
+  background-color: #192B43 !important;
+  border-color: rgba(159, 192, 227, .24) !important;
+  color: #EAF2FB !important;
+}
+:root[data-theme="dark"] .education-dashboard [class*="bg-white"],
+:root[data-theme="dark"] .education-dashboard [class*="bg-[#FCFEFF]"],
+:root[data-theme="dark"] .education-dashboard [class*="bg-[#FAFCFE]"],
+:root[data-theme="dark"] .education-dashboard [class*="bg-[#F3F8FD]"],
+:root[data-theme="dark"] .education-dashboard [class*="bg-[#EAF3FB]"] {
+  background-color: #223A5E !important;
+}
+:root[data-theme="dark"] .education-dashboard h1,
+:root[data-theme="dark"] .education-dashboard h2,
+:root[data-theme="dark"] .education-dashboard h3,
+:root[data-theme="dark"] .education-dashboard p,
+:root[data-theme="dark"] .education-dashboard label,
+:root[data-theme="dark"] .education-dashboard td,
+:root[data-theme="dark"] .education-dashboard th,
+:root[data-theme="dark"] .education-dashboard span:not([class*="bg-[#E4F3EC]"]):not([class*="bg-[#FFF4D8]"]):not([class*="bg-[#F1FBF5]"]):not([class*="bg-[#FFF4F4]"]) {
+  color: #DCE8F5;
+}
+:root[data-theme="dark"] .education-dashboard h1,
+:root[data-theme="dark"] .education-dashboard h2,
+:root[data-theme="dark"] .education-dashboard h3 {
+  color: #F3F8FD !important;
+}
+:root[data-theme="dark"] .education-dashboard input,
+:root[data-theme="dark"] .education-dashboard select,
+:root[data-theme="dark"] .education-dashboard textarea {
+  background-color: #14243A !important;
+  color: #F3F8FD !important;
+  border-color: rgba(159, 192, 227, .3) !important;
+}
+:root[data-theme="dark"] .education-dashboard input::placeholder,
+:root[data-theme="dark"] .education-dashboard textarea::placeholder {
+  color: #9FB6CE !important;
+}
+:root[data-theme="dark"] .education-dashboard thead,
+:root[data-theme="dark"] .education-dashboard tr:hover {
+  background-color: #203650 !important;
+}
+:root[data-theme="dark"] .education-dashboard [class*="border-b"],
+:root[data-theme="dark"] .education-dashboard [class*="divide-y"] > * {
+  border-color: rgba(159, 192, 227, .2) !important;
+}
+:root[data-theme="dark"] .education-dashboard button:not([class*="bg-[#223A5E]"]):not([class*="bg-[#6E9ECC]"]) {
+  color: #EAF2FB;
+}
+:root[data-theme="dark"] .education-dashboard .rounded-full.bg-\[\#D0E1F2\] {
+  background-color: #355982 !important;
+  color: #F3F8FD !important;
+}
+
+
+/* Branding settings: balanced surfaces and readable contrast in both themes. */
+.branding-settings-page {
+  background: var(--surface-page, #F3F8FD);
+  color: var(--text-primary, #223A5E);
+  font-family: var(--font-family-base, Arial, Helvetica, sans-serif);
+}
+.branding-settings-page > div > .grid > form,
+.branding-settings-page > div > .grid > aside {
+  background: var(--surface-card, #FFFFFF);
+  color: var(--text-primary, #223A5E);
+  border-color: var(--border-soft, #D0E1F2);
+}
+:root[data-theme="dark"] .branding-settings-page {
+  background: #101D30 !important;
+  color: #EAF2FB !important;
+}
+:root[data-theme="dark"] .branding-settings-page > div > .grid > form,
+:root[data-theme="dark"] .branding-settings-page > div > .grid > aside {
+  background: #192B43 !important;
+  border-color: rgba(159,192,227,.25) !important;
+  box-shadow: 0 14px 36px rgba(0,0,0,.2) !important;
+}
+:root[data-theme="dark"] .branding-settings-page h1,
+:root[data-theme="dark"] .branding-settings-page h2,
+:root[data-theme="dark"] .branding-settings-page h3,
+:root[data-theme="dark"] .branding-settings-page label,
+:root[data-theme="dark"] .branding-settings-page form p,
+:root[data-theme="dark"] .branding-settings-page aside p,
+:root[data-theme="dark"] .branding-settings-page a {
+  color: #EAF2FB !important;
+}
+:root[data-theme="dark"] .branding-settings-page form p.text-red-600,
+:root[data-theme="dark"] .branding-settings-page [role="status"] { color: inherit; }
+:root[data-theme="dark"] .branding-settings-page input:not([type="color"]) {
+  background: #102138 !important;
+  color: #F3F8FD !important;
+  border-color: rgba(159,192,227,.32) !important;
+}
+:root[data-theme="dark"] .branding-settings-page input::placeholder { color: #9FB6CE !important; }
+:root[data-theme="dark"] .branding-settings-page .bg-\[\#EAF3FC\],
+:root[data-theme="dark"] .branding-settings-page .bg-\[\#F8FBFE\] {
+  background: #223A5E !important;
+}
+:root[data-theme="dark"] .branding-settings-page .border-\[\#E4EDF6\],
+:root[data-theme="dark"] .branding-settings-page .border-\[\#DCE7F1\],
+:root[data-theme="dark"] .branding-settings-page .border-\[\#E5EDF5\],
+:root[data-theme="dark"] .branding-settings-page .border-\[\#D7E4F0\] {
+  border-color: rgba(159,192,227,.25) !important;
+}
+:root[data-theme="dark"] .branding-settings-page aside .bg-\[\#F8FBFE\] {
+  background: #223A5E !important;
+}
+:root[data-theme="dark"] .branding-settings-page aside .bg-white {
+  background: #14243A !important;
+}
+:root[data-theme="dark"] .branding-settings-page aside .text-\[\#7B8EA3\],
+:root[data-theme="dark"] .branding-settings-page aside .text-\[\#71859B\],
+:root[data-theme="dark"] .branding-settings-page aside .text-\[\#8294A8\],
+:root[data-theme="dark"] .branding-settings-page form .text-\[\#6B7F95\],
+:root[data-theme="dark"] .branding-settings-page form .text-\[\#71859B\] {
+  color: #B7C9DD !important;
+}
+:root[data-theme="dark"] .branding-settings-page .text-\[\#223A5E\],
+:root[data-theme="dark"] .branding-settings-page .text-\[\#355982\] {
+  color: #EAF2FB !important;
+}
+:root[data-theme="dark"] .branding-settings-page .text-white,
+:root[data-theme="dark"] .branding-settings-page aside [style*="background-color"] {
+  color: #FFFFFF !important;
+}
+:root[data-theme="dark"] .branding-settings-page input[type="color"] {
+  background: #14243A !important;
+  border-color: rgba(159,192,227,.32) !important;
+}

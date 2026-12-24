@@ -102,3 +102,14 @@
 [data-theme="dark"] .login-message { background:#223A5E; color:#D0E1F2; }
 [data-theme="dark"] .ocean-wave { border-color:rgba(159,192,227,.16); background:linear-gradient(180deg,rgba(110,158,204,.07),rgba(16,29,48,.02)); }
 @media(max-width:520px) { .login-header-actions { gap:8px; } .login-header-actions .theme-toggle { min-height:36px; padding:0 10px; font-size:11px; } }
+
+
+/* Responsive brand-header polish */
+.login-header { flex-wrap:wrap; }
+.login-header-actions { min-width:0; flex-wrap:wrap; }
+.login-header-brand { flex-shrink:0; }
+@media(max-width:520px) {
+  .login-header { align-items:flex-start; }
+  .login-header-actions { width:100%; justify-content:space-between; }
+  .back-domains { min-height:36px; padding:6px 0; }
+}
