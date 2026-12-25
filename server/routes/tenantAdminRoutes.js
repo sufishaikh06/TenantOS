@@ -19,6 +19,8 @@ const isValidLogoUrl = (value) => {
     const trimmed = value.trim();
     if (trimmed === '') return true;
     if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+    // Small uploaded logos may be stored as data URLs in the tenant's MasterDB theme.
+    if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(trimmed)) return trimmed.length <= 1500000;
 
     try {
         const parsed = new URL(trimmed);
@@ -39,6 +41,13 @@ router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (re
         const themeInput = body.theme && typeof body.theme === 'object' ? body.theme : {};
         const updates = {};
         const invalidFields = [];
+
+        const hasBrandName = Object.prototype.hasOwnProperty.call(body, 'brandName') || Object.prototype.hasOwnProperty.call(themeInput, 'brandName');
+        if (hasBrandName) {
+            const rawName = Object.prototype.hasOwnProperty.call(themeInput, 'brandName') ? themeInput.brandName : body.brandName;
+            if (typeof rawName !== 'string' || rawName.length > 120) invalidFields.push('brandName (must be text up to 120 characters)');
+            else updates['theme.brandName'] = rawName.trim();
+        }
 
         const hasLogoUrl =
             Object.prototype.hasOwnProperty.call(body, 'logoUrl') ||

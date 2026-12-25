@@ -474,7 +474,7 @@ function LandingPage() {
               <div className="command-visual" aria-label="Illustrative TenantOS analytics dashboard">
                 <div className="command-preview-top">
                   <div className="command-preview-brand">
-                    <img className="preview-brand-mark" src="/tenantos-logo.png" alt="" />
+                    <BrandLogo className="preview-brand-mark"  alt=""  />
                     <span>TenantOS Analytics</span>
                   </div>
                   <span className="preview-live"><i /> Live</span>

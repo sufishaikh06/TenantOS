@@ -1,8 +1,10 @@
+import BrandLogo from "../../components/BrandLogo.jsx";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Building2, Mail, Lock, Eye, EyeOff, Utensils, Sparkles, GraduationCap, ShieldCheck, Zap, Layers, CheckCircle2 } from "lucide-react";
 import api from "../../api.js";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
+import { useTheme } from "../../context/ThemeContext.jsx";
 import "./SignupPage.css";
 
 const domainOptions = [
@@ -12,6 +14,7 @@ const domainOptions = [
 ];
 
 export default function SignupPage() {
+  const { brand } = useTheme();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ companyName: "", email: "", domain: "", password: "", confirmPassword: "" });
@@ -81,7 +84,7 @@ export default function SignupPage() {
       <div className="signup-bg-glow signup-glow-one" />
       <div className="signup-bg-glow signup-glow-two" />
       <header className="signup-header">
-        <Link to="/" className="signup-brand"><img src="/tenantos-logo.png" alt="" /><span>TenantOS</span></Link>
+        <Link to="/" className="signup-brand"><BrandLogo  alt=""  /><span>{brand.brandName || "TenantOS"}</span></Link>
         <nav className="signup-nav"><a href="#platform">Platform</a><a href="#solutions">Solutions⌄</a><a href="#pricing">Pricing</a><a href="#resources">Resources⌄</a></nav>
         <div className="signup-header-actions"><Link to="/select-domain" className="signup-login-link">Log In</Link><ThemeToggle /></div>
       </header>

@@ -1,3 +1,4 @@
+import BrandLogo from "./components/BrandLogo.jsx";
 import React from "react";
 import {
   BrowserRouter, Link, Navigate, Route, Routes, useLocation,
@@ -11,7 +12,7 @@ import { getStoredBusinessDomain, getAuthToken, logoutTenantSession } from "./ap
 import ThemeToggle from "./components/ThemeToggle.jsx";
 import EducationDashboard from "./pages/education/EducationDashboard";
 import CosmeticsDashboard from "./pages/cosmetics/CosmeticsDashboard";
-import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { ThemeProvider, useTheme } from "./context/ThemeContext.jsx";
 
 function PlaceholderPage({ label }) {
   const { state } = useLocation();
@@ -31,6 +32,7 @@ function PlaceholderPage({ label }) {
 
 function AppContent() {
   const { pathname } = useLocation();
+  const { brand } = useTheme();
   const hideHeader = pathname === "/" || pathname === "/select-domain" || pathname === "/signup" || pathname.startsWith("/login/");
   return (
     <div className="min-h-screen">
@@ -38,8 +40,8 @@ function AppContent() {
         <header className="tenant-app-header border-b border-[#D0E1F2] bg-white/95 px-4 py-3 shadow-sm sm:px-6">
           <nav aria-label="Workspace navigation" className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-5 gap-y-3">
             <Link to="/" className="flex min-w-0 items-center gap-2 text-xl font-extrabold tracking-tight text-[#223A5E] sm:text-2xl">
-              <img src="/tenantos-logo.png" alt="" className="h-9 w-9 shrink-0 object-contain sm:h-10 sm:w-10" />
-              <span>TenantOS</span>
+              <BrandLogo  alt="" className="h-9 w-9 shrink-0 object-contain sm:h-10 sm:w-10"  />
+              <span>{brand.brandName || "TenantOS"}</span>
             </Link>
             <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
               {pathname.startsWith("/dashboard/") && (

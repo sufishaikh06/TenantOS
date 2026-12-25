@@ -1,3 +1,4 @@
+import BrandLogo from "../../components/BrandLogo.jsx";
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import "./DomainSelectionPage.css";
@@ -18,7 +19,7 @@ export default function DomainSelectionPage() {
   return (
     <main className="domain-page">
       <header className="domain-header">
-        <Link to="/" className="domain-brand"><img src="/tenantos-logo.png" alt="TenantOS" /></Link>
+        <Link to="/" className="domain-brand"><BrandLogo  alt="TenantOS"  /></Link>
         <div className="domain-header-actions">
           <span className="domain-header-label">TENANTOS WORKSPACE SETUP</span>
           <div className="domain-header-controls">

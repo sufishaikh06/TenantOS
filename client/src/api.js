@@ -83,6 +83,18 @@ export function storeAuthSession({ token, user, tenant, rememberMe = false, busi
     }
   }
   if (businessDomain) storage.setItem(DOMAIN_KEY, businessDomain.toLowerCase());
+  // Keep tenant branding between logins, but only activate it while authenticated.
+  if (tenant?.subdomain) {
+    const brandKey = `tenantos-branding:${tenant.subdomain.toLowerCase()}`;
+    if (tenant.theme) {
+      window.localStorage.setItem(brandKey, JSON.stringify({
+        primaryColor: tenant.theme.primaryColor || "#223A5E",
+        logoUrl: tenant.theme.logoUrl || "",
+        brandName: tenant.theme.brandName || tenant.name || "",
+      }));
+    }
+  }
+  window.dispatchEvent(new Event("tenantos:auth-updated"));
 }
 
 export function getAuthToken() {
@@ -93,7 +105,9 @@ export function clearAuthSession() {
   if (typeof window === "undefined") return;
   [window.localStorage, window.sessionStorage].forEach((storage) => {
     [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY, ACTIVE_TENANT_KEY].forEach((key) => storage.removeItem(key));
+    storage.removeItem("tenantos-session-branding");
   });
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("tenantos:branding-reset"));
 }
 
 // Shared logout cleanup: remove both persistent and tab-scoped auth state.

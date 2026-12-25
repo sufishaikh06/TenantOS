@@ -259,3 +259,54 @@ body,
   background: #14243A !important;
   border-color: rgba(159,192,227,.32) !important;
 }
+
+/* Session branding: recolour shared TenantOS accents without changing neutral surfaces. */
+:root[data-brand-active="true"] [class*="bg-[#223A5E]"],
+:root[data-brand-active="true"] [class*="bg-[#355982]"],
+:root[data-brand-active="true"] [class*="bg-blue-700"],
+:root[data-brand-active="true"] [class*="bg-blue-800"] { background-color: var(--brand-primary) !important; }
+:root[data-brand-active="true"] [class*="text-[#223A5E]"],
+:root[data-brand-active="true"] [class*="text-[#355982]"],
+:root[data-brand-active="true"] [class*="text-blue-700"] { color: var(--brand-primary) !important; }
+:root[data-brand-active="true"] [class*="border-[#223A5E]"],
+:root[data-brand-active="true"] [class*="border-[#355982]"] { border-color: var(--brand-primary) !important; }
+:root[data-brand-active="true"] .tenant-app-header a:hover,
+:root[data-brand-active="true"] .tenant-app-header button:hover { background-color: color-mix(in srgb, var(--brand-primary) 12%, transparent) !important; }
+.branding-panel { background: var(--surface-card, #fff); color: var(--text-primary, #223A5E); border-color: var(--border-soft, #D0E1F2); }
+.branding-panel input:not([type="color"]) { background: var(--surface-card, #fff); color: var(--text-primary, #223A5E); border-color: var(--border-soft, #D0E1F2); }
+:root[data-theme="dark"] .branding-panel { background:#192B43 !important; color:#F3F8FD !important; border-color:rgba(159,192,227,.28) !important; }
+:root[data-theme="dark"] .branding-panel input:not([type="color"]) { background:#102138 !important; color:#F3F8FD !important; border-color:rgba(159,192,227,.35) !important; }
+:root[data-theme="dark"] .branding-panel input::placeholder { color:#AFC2D7 !important; }
+
+
+/* Tenant-selected brand colour: shared accents across all routes while authenticated. */
+:root[data-brand-active="true"] .tenantos-landing .hero-primary,
+:root[data-brand-active="true"] .tenantos-landing .get-started-button,
+:root[data-brand-active="true"] .tenantos-landing .footer-cta,
+:root[data-brand-active="true"] .signup-page .signup-primary,
+:root[data-brand-active="true"] .login-page .login-submit,
+:root[data-brand-active="true"] .domain-page .domain-continue,
+:root[data-brand-active="true"] .tenant-app-header .brand-action,
+:root[data-brand-active="true"] button[class*="bg-blue-"],
+:root[data-brand-active="true"] a[class*="bg-blue-"] { background-color: var(--brand-primary) !important; border-color: var(--brand-primary) !important; }
+:root[data-brand-active="true"] .landing-page [class*="text-blue-"],
+:root[data-brand-active="true"] .signup-page a,
+:root[data-brand-active="true"] .login-page a,
+:root[data-brand-active="true"] .domain-page a { color: var(--brand-primary); }
+:root[data-brand-active="true"] .landing-page [class*="border-blue-"],
+:root[data-brand-active="true"] .signup-page [class*="border-blue-"],
+:root[data-brand-active="true"] .login-page [class*="border-blue-"],
+:root[data-brand-active="true"] .domain-page [class*="border-blue-"] { border-color: var(--brand-primary) !important; }
+:root[data-brand-active="true"] .branding-panel button[type="submit"] { background: var(--brand-primary) !important; }
+
+:root[data-brand-active="true"] .tenantos-landing .hero-primary,
+:root[data-brand-active="true"] .tenantos-landing .get-started-button,
+:root[data-brand-active="true"] .tenantos-landing .footer-cta,
+:root[data-brand-active="true"] .signup-page .signup-primary,
+:root[data-brand-active="true"] .login-page .login-submit,
+:root[data-brand-active="true"] .domain-page .domain-continue { background:var(--brand-primary) !important; border-color:var(--brand-primary) !important; }
+:root[data-brand-active="true"] .tenantos-landing .hero-primary:hover,
+:root[data-brand-active="true"] .tenantos-landing .get-started-button:hover,
+:root[data-brand-active="true"] .signup-page .signup-primary:hover,
+:root[data-brand-active="true"] .login-page .login-submit:hover,
+:root[data-brand-active="true"] .domain-page .domain-continue:hover { filter:brightness(.92); }
