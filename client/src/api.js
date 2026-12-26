@@ -77,7 +77,17 @@ export function storeAuthSession({ token, user, tenant, rememberMe = false, busi
 export function getAuthToken() {
   return readStoredValue(TOKEN_KEY);
 }
+export function getStoredUser() {
+  const raw = readStoredValue(USER_KEY);
 
+  if (!raw) return null;
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
   [window.localStorage, window.sessionStorage].forEach((storage) => {
@@ -107,9 +117,16 @@ api.interceptors.request.use((config) => {
   const requestUrl = String(config.url || "");
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/i.test(requestUrl);
 
-  const tenant = getTenantSubdomain();
-  if (!isLoginRequest && tenant) config.headers["X-Tenant-Subdomain"] = tenant;
-  else delete config.headers["X-Tenant-Subdomain"];
+ const tenant =
+  getTenantSubdomain() ||
+  getStoredTenantSubdomain() ||
+  import.meta.env.VITE_TENANT_SUBDOMAIN?.trim();
+
+if (!isLoginRequest && tenant) {
+  config.headers["X-Tenant-Subdomain"] = tenant;
+} else {
+  delete config.headers["X-Tenant-Subdomain"];
+}
 
   if (isLoginRequest) {
     delete config.headers.Authorization;

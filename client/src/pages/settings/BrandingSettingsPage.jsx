@@ -18,7 +18,11 @@ function normalizeHex(value) {
 export default function BrandingSettingsPage() {
   const { domain = "" } = useParams();
   const navigate = useNavigate();
-  const tenantSubdomain = getTenantSubdomain() || getStoredTenantSubdomain();
+  const tenantSubdomain =
+  getTenantSubdomain() ||
+  getStoredTenantSubdomain() ||
+  import.meta.env.VITE_TENANT_SUBDOMAIN?.trim() ||
+  "";
 
   const [logoUrl, setLogoUrl] = useState("");
   const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY);

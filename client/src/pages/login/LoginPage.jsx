@@ -33,7 +33,7 @@ export default function LoginPage() {
 
     const normalizedEmail = email.trim().toLowerCase();
     const nextErrors = {};
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) nextErrors.email = "Enter a valid company email.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) nextErrors.email = "Enter a valid company email.";
     if (password.length < 8) nextErrors.password = "Password must contain at least 8 characters.";
     setErrors(nextErrors);
     setMessage("");

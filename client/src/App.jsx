@@ -7,7 +7,7 @@ import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
 import SignupPage from "./pages/public/SignupPage.jsx";
 import LoginPage from "./pages/login/LoginPage.jsx";
 import BrandingSettingsPage from "./pages/settings/BrandingSettingsPage.jsx";
-import { getStoredBusinessDomain } from "./api.js";
+import { getStoredBusinessDomain, getStoredUser } from "./api.js";
 import EducationDashboard from "./pages/education/EducationDashboard";
 import CosmeticsDashboard from "./pages/cosmetics/CosmeticsDashboard";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
@@ -30,6 +30,7 @@ function PlaceholderPage({ label }) {
 
 function AppContent() {
   const { pathname } = useLocation();
+  const storedUser = getStoredUser();
   const hideHeader = pathname === "/" || pathname === "/select-domain" || pathname === "/signup" || pathname.startsWith("/login/");
   return (
     <div className="min-h-screen">
@@ -58,7 +59,10 @@ function AppContent() {
         <Route path="/login" element={<Navigate to="/select-domain" replace />} />
         <Route path="/login/:domain" element={<LoginPage />} />
         <Route path="/dashboard/food" element={<PlaceholderPage label="Food Dashboard" />} />
-        <Route path="/dashboard/cosmetics" element={<CosmeticsDashboard />} />
+        <Route
+  path="/dashboard/cosmetics/*"
+  element={<CosmeticsDashboard role={storedUser?.role || "Manager"} />}
+/>
         <Route path="/dashboard/education" element={<EducationDashboard />} />
         <Route path="/dashboard/:domain/settings/branding" element={<BrandingSettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

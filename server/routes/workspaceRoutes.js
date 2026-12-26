@@ -1,5 +1,9 @@
 const express = require('express');
 const getCosmeticsProductModel = require('../models/tenant/CosmeticsProduct');
+const {
+    authMiddleware,
+    requireAdmin,
+} = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
@@ -103,6 +107,75 @@ router.post('/items', async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Failed to create Cosmetics product.',
+        });
+    }
+});
+
+// PATCH: Update an existing Cosmetics product (Admin only)
+router.patch('/items/:id', authMiddleware, requireAdmin, async (req, res) => {
+    try {
+        const allowedFields = [
+            'name',
+            'brandId',
+            'categoryId',
+            'description',
+            'ingredients',
+            'skinType',
+            'hairType',
+            'variants',
+        ];
+
+        const updates = {};
+
+        for (const field of allowedFields) {
+            if (req.body[field] !== undefined) {
+                updates[field] = req.body[field];
+            }
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'No valid product fields provided for update.',
+            });
+        }
+
+        const CosmeticsProduct = getCosmeticsProductModel(req.tenantDb);
+
+        const product = await CosmeticsProduct.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: updates },
+            {
+                new: true,
+                runValidators: true,
+            }
+        );
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                message: 'Cosmetics product not found.',
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Cosmetics product updated successfully.',
+            data: product,
+        });
+    } catch (error) {
+        if (error.name === 'ValidationError' || error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                message: error.message,
+            });
+        }
+
+        console.error('Error updating Cosmetics product:', error.message);
+
+        res.status(500).json({
+            success: false,
+            message: 'Failed to update Cosmetics product.',
         });
     }
 });
