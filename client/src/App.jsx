@@ -1,3 +1,4 @@
+import BrandLogo from "./components/BrandLogo.jsx";
 import React from "react";
 import {
   BrowserRouter, Link, Navigate, Route, Routes, useLocation,
@@ -7,10 +8,11 @@ import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
 import SignupPage from "./pages/public/SignupPage.jsx";
 import LoginPage from "./pages/login/LoginPage.jsx";
 import BrandingSettingsPage from "./pages/settings/BrandingSettingsPage.jsx";
-import { getStoredBusinessDomain } from "./api.js";
+import { getStoredBusinessDomain, getAuthToken, logoutTenantSession } from "./api.js";
+import ThemeToggle from "./components/ThemeToggle.jsx";
 import EducationDashboard from "./pages/education/EducationDashboard";
 import CosmeticsDashboard from "./pages/cosmetics/CosmeticsDashboard";
-import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { ThemeProvider, useTheme } from "./context/ThemeContext.jsx";
 
 function PlaceholderPage({ label }) {
   const { state } = useLocation();
@@ -30,23 +32,39 @@ function PlaceholderPage({ label }) {
 
 function AppContent() {
   const { pathname } = useLocation();
+  const { brand } = useTheme();
   const hideHeader = pathname === "/" || pathname === "/select-domain" || pathname === "/signup" || pathname.startsWith("/login/");
   return (
     <div className="min-h-screen">
       {!hideHeader && (
-        <header className="bg-white border-b px-6 py-4">
-          <nav className="max-w-7xl mx-auto flex justify-between items-center">
-            <Link to="/" className="text-2xl font-bold">TenantOS</Link>
-            <div className="flex items-center gap-4">
+        <header className="tenant-app-header border-b border-[#D0E1F2] bg-white/95 px-4 py-3 shadow-sm sm:px-6">
+          <nav aria-label="Workspace navigation" className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-5 gap-y-3">
+            <Link to="/" className="flex min-w-0 items-center gap-2 text-xl font-extrabold tracking-tight text-[#223A5E] sm:text-2xl">
+              <BrandLogo  alt="" className="h-9 w-9 shrink-0 object-contain sm:h-10 sm:w-10"  />
+              <span>{brand.brandName || "TenantOS"}</span>
+            </Link>
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
               {pathname.startsWith("/dashboard/") && (
                 <Link
                   to={`/dashboard/${(pathname.match(/^\/dashboard\/(food|cosmetics|education)/i)?.[1] || getStoredBusinessDomain() || "cosmetics").toLowerCase()}/settings/branding`}
-                  className="text-sm font-semibold text-[#355982] hover:text-[#223A5E]"
+                  className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] hover:text-[#223A5E] focus:outline-none focus:ring-2 focus:ring-[#9FC0E3] sm:px-4 sm:text-sm"
                 >
                   Branding Settings
                 </Link>
               )}
-              <Link to="/select-domain">Change Domain</Link>
+              <Link to="/select-domain" className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">
+                Change Domain
+              </Link>
+              <ThemeToggle />
+              {getAuthToken() && (
+                <button
+                  type="button"
+                  onClick={() => logoutTenantSession()}
+                  className="rounded-full border border-[#D0E1F2] px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm"
+                >
+                  Log out
+                </button>
+              )}
             </div>
           </nav>
         </header>

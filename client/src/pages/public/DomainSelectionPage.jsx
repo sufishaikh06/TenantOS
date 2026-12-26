@@ -1,8 +1,9 @@
+import BrandLogo from "../../components/BrandLogo.jsx";
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import "./DomainSelectionPage.css";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
-import { storeSelectedBusinessDomain } from "../../api.js";
+import { clearAuthSession, getAuthToken, storeSelectedBusinessDomain } from "../../api.js";
 
 const domains = [
   { id: "food", name: "Food", description: "Restaurants, cafes and food delivery", image: "/domain-images/food.webp", alt: "Food domain restaurant illustration" },
@@ -18,10 +19,21 @@ export default function DomainSelectionPage() {
   return (
     <main className="domain-page">
       <header className="domain-header">
-        <Link to="/" className="domain-brand"><img src="/tenantos-logo.png" alt="TenantOS" /></Link>
+        <Link to="/" className="domain-brand"><BrandLogo  alt="TenantOS"  /></Link>
         <div className="domain-header-actions">
-          <span>TENANTOS WORKSPACE SETUP</span>
-          <ThemeToggle />
+          <span className="domain-header-label">TENANTOS WORKSPACE SETUP</span>
+          <div className="domain-header-controls">
+            {getAuthToken() && (
+              <button
+                type="button"
+                className="domain-logout"
+                onClick={() => { clearAuthSession(); navigate("/select-domain", { replace: true }); }}
+              >
+                Log out
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
