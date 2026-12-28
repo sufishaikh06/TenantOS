@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import AddFoodItemForm from './AddFoodItemForm';
 import StatusToggle from './StatusToggle';
 import useFoodData from './useFoodData';
+import { isAdmin } from './useRole';
 import {
   tenant,
   outlets,
@@ -29,7 +30,7 @@ const money = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 0,
 });
 
-const STATUS_ORDER = ['new', 'preparing', 'ready', 'completed', 'cancelled'];
+const STATUS_ORDER = ['new', 'preparing', 'ready', 'delayed', 'completed', 'cancelled'];
 
 // Full class names are written out so Tailwind can find them.
 const BADGE_STYLES = {
@@ -38,6 +39,7 @@ const BADGE_STYLES = {
   ready: 'bg-[#D0E1F2] text-[#223A5E]',
   completed: 'bg-[#DCFCE7] text-[#166534]',
   cancelled: 'bg-[#FEE2E2] text-[#991B1B]',
+  delayed: 'bg-[#FEE2E2] text-[#991B1B]',
   ok: 'bg-[#DCFCE7] text-[#166534]',
   low: 'bg-[#FEF3C7] text-[#92400E]',
   out: 'bg-[#FEE2E2] text-[#991B1B]',
@@ -80,6 +82,7 @@ function outletName(id) {
 }
 
 function formatTime(iso) {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return '—';
   return new Date(iso).toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -129,7 +132,7 @@ function Badge({ kind }) {
 /* ------------------------------ modules -------------------------------- */
 
 function SalesChart({ data }) {
-  const max = Math.max(...data.map((d) => d.sales));
+  const max = Math.max(1, ...data.map((d) => Number(d.sales) || 0));
   return (
     <div
       className="flex h-48 items-end gap-3"
@@ -139,11 +142,11 @@ function SalesChart({ data }) {
       {data.map((d) => (
         <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
           <span className="text-sm text-[#4D79A8]">
-            {(d.sales / 1000).toFixed(1)}k
+            {((Number(d.sales) || 0) / 1000).toFixed(1)}k
           </span>
           <div
             className="w-full rounded-t bg-[#355982]"
-            style={{ height: `${Math.round((d.sales / max) * 120)}px` }}
+            style={{ height: `${Math.round(((Number(d.sales) || 0) / max) * 120)}px` }}
           />
           <span className="text-sm font-medium text-[#223A5E]">{d.day}</span>
         </div>
@@ -371,6 +374,7 @@ function LiveSlaFeed({ feed, onChanged }) {
 
 export default function FoodDashboard() {
   const [outletId, setOutletId] = useState('all');
+  const canManage = isAdmin();
 
   // Live data from the tenant's own database.
   const {
@@ -381,15 +385,15 @@ export default function FoodDashboard() {
     error,
     reload,
   } = useFoodData();
-  const isLive = liveOrders.length > 0;
+  const isLive = !loading && !error;
 
   const visibleOrders = useMemo(() => {
-    const list =
-      outletId === 'all' ? orders : orders.filter((o) => o.outletId === outletId);
+    const source = isLive ? liveOrders : orders;
+    const list = outletId === 'all' ? source : source.filter((o) => o.outletId === outletId);
     return [...list].sort(
       (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
     );
-  }, [outletId]);
+  }, [outletId, isLive, liveOrders]);
 
   const summary = useMemo(() => summarizeOrders(visibleOrders), [visibleOrders]);
 
@@ -402,12 +406,15 @@ export default function FoodDashboard() {
   );
 
   // Cards use live numbers when there are live orders, mock numbers otherwise.
-  const salesValue = isLive ? metrics.revenue : summary.sales;
-  const ordersValue = isLive ? metrics.totalOrders : summary.count;
+  const salesValue = summary.sales;
+  const ordersValue = summary.count;
   const ordersHint = isLive
-    ? `${metrics.byStatus.pending || 0} pending, ${metrics.delayedCount} delayed`
+    ? `${metrics.byStatus.new || 0} new, ${metrics.byStatus.preparing || 0} preparing, ${metrics.delayedCount} delayed`
     : `${summary.byStatus.new + summary.byStatus.preparing} in progress`;
   const onTimeValue = isLive ? metrics.onTimePercent : deliverySLA.onTimePercent;
+  const displayOutlets = isLive
+    ? [...new Set(liveOrders.map((o) => o.outletId).filter(Boolean))].map((id) => ({ id, name: id }))
+    : outlets;
 
   return (
     <main className="min-h-screen bg-[#F3F8FD] p-6 md:p-8">
@@ -432,7 +439,7 @@ export default function FoodDashboard() {
               className="rounded-md border border-[#9FC0E3] bg-white px-4 py-2 text-[#223A5E] focus:border-[#355982] focus:outline-none"
             >
               <option value="all">All outlets</option>
-              {outlets.map((o) => (
+              {displayOutlets.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
                 </option>
@@ -513,8 +520,12 @@ export default function FoodDashboard() {
         </div>
 
         {/* Day 11: create a restaurant / delivery item */}
-        <Card title="Add restaurant / delivery item">
-          <AddFoodItemForm onCreated={reload} />
+        <Card title="Add food order">
+          {canManage ? (
+            <AddFoodItemForm onCreated={reload} />
+          ) : (
+            <p className="text-sm text-[#4D79A8]">Order creation is available to workspace admins.</p>
+          )}
         </Card>
 
         <Card title="Recent orders" subtitle={outletName(outletId)}>

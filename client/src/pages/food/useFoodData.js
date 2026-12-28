@@ -24,7 +24,7 @@ export default function useFoodData() {
     setError('');
     try {
       const res = await api.get('/workspace/items');
-      const list = Array.isArray(res.data) ? res.data : res.data.items || [];
+      const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.items) ? res.data.items : []);
       setItems(list);
     } catch (err) {
       const status = err.response && err.response.status;

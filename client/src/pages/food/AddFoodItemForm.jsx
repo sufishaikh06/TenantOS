@@ -6,15 +6,14 @@ import api from '../../api'; // adjust if your api.js exports differently
 
 const INITIAL = {
   title: '',
-  type: 'restaurant',
-  status: 'pending',
+  type: 'order',
+  status: 'new',
   amount: '',
   slaMinutes: '',
   assignedTo: '',
 };
 
-const TYPES = ['restaurant', 'delivery', 'order'];
-const STATUSES = ['pending', 'active', 'completed', 'delayed', 'cancelled'];
+const STATUSES = ['new', 'preparing', 'ready', 'completed', 'delayed', 'cancelled'];
 
 export default function AddFoodItemForm({ onCreated }) {
   const [form, setForm] = useState(INITIAL);
@@ -29,8 +28,8 @@ export default function AddFoodItemForm({ onCreated }) {
 
   const validate = () => {
     if (!form.title.trim()) return 'Please enter a name.';
-    if (form.amount !== '' && Number(form.amount) < 0) return 'Amount cannot be negative.';
-    if (form.slaMinutes !== '' && Number(form.slaMinutes) < 0) return 'SLA minutes cannot be negative.';
+    if (form.amount !== '' && (!Number.isFinite(Number(form.amount)) || Number(form.amount) < 0)) return 'Enter a valid non-negative amount.';
+    if (form.slaMinutes !== '' && (!Number.isFinite(Number(form.slaMinutes)) || Number(form.slaMinutes) < 0)) return 'Enter valid non-negative SLA minutes.';
     return '';
   };
 
@@ -47,7 +46,7 @@ export default function AddFoodItemForm({ onCreated }) {
 
     const payload = {
       title: form.title.trim(),
-      type: form.type,
+      type: 'order',
       status: form.status,
       amount: Number(form.amount) || 0,
       slaMinutes: Number(form.slaMinutes) || 0,
@@ -84,14 +83,7 @@ export default function AddFoodItemForm({ onCreated }) {
           />
         </label>
 
-        <label className="flex flex-col text-sm">
-          Type
-          <select name="type" value={form.type} onChange={handleChange} className="mt-1 rounded border px-2 py-1">
-            {TYPES.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-        </label>
+        <p className="self-end text-sm text-[#4D79A8]">New food workspace records are orders.</p>
 
         <label className="flex flex-col text-sm">
           Status

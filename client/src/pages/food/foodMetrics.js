@@ -7,7 +7,17 @@ export const COMPLETED = 'completed';
 
 /** Only the items that are orders. */
 export function getOrders(items = []) {
-  return items.filter((item) => item && item.type === 'order');
+  return items.filter((item) => item && item.type === 'order').map((item) => ({
+    ...item,
+    id: String(item._id || item.id || ''),
+    title: item.title || item.name || 'Untitled order',
+    slaMinutes: Number(item.slaMinutes ?? item.data?.slaMinutes) || 0,
+    assignedTo: item.assignedTo || item.data?.assignedTo || '',
+    total: Number(item.total ?? item.amount) || 0,
+    outletId: item.outletId || null,
+    items: Array.isArray(item.items) ? item.items : (Array.isArray(item.data?.items) ? item.data.items : []),
+    createdAt: item.createdAt || null,
+  }));
 }
 
 /** Total revenue of all non-cancelled orders. */

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import api from '../../api'; // same import as useFoodData.js
 import { isAdmin } from './useRole';
 
-const STATUSES = ['pending', 'active', 'completed', 'delayed', 'cancelled'];
+const STATUSES = ['new', 'preparing', 'ready', 'delayed', 'completed', 'cancelled'];
 
 export default function StatusToggle({ id, status, onChanged }) {
   const [saving, setSaving] = useState(false);
