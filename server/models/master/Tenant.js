@@ -20,6 +20,7 @@ const tenantSchema = new mongoose.Schema(
       primaryColor: { type: String, default: '#223A5E' },
       logoUrl: { type: String, default: '' },
       brandName: { type: String, default: '' },
+      brandName: { type: String, default: '' },
     },
     isActive: { type: Boolean, default: true },
   },

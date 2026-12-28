@@ -1,42 +1,107 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, Image as ImageIcon, LoaderCircle, Palette, Save, UploadCloud } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import api, { getStoredTenantSubdomain, getTenantSubdomain } from "../../api.js";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Image as ImageIcon,
+  LoaderCircle,
+  Palette,
+  Save,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import api, {
+  getStoredTenantSubdomain,
+  getTenantSubdomain,
+} from "../../api.js";
+import { useTheme } from "../../context/ThemeContext.jsx";
 
 const DEFAULT_PRIMARY = "#223A5E";
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 function normalizeHex(value) {
   const input = String(value || "").trim();
+
   if (!HEX_COLOR.test(input)) return null;
+
   if (input.length === 4) {
     return `#${input.slice(1).split("").map((part) => part + part).join("")}`.toUpperCase();
   }
+
   return input.toUpperCase();
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Please choose an image file."));
+      return;
+    }
+
+    if (file.size > 1024 * 1024) {
+      reject(new Error("Please choose a logo smaller than 1 MB."));
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read the selected logo."));
+
+    reader.readAsDataURL(file);
+  });
 }
 
 export default function BrandingSettingsPage() {
   const { domain = "" } = useParams();
-  const navigate = useNavigate();
-  const tenantSubdomain =
-  getTenantSubdomain() ||
-  getStoredTenantSubdomain() ||
-  import.meta.env.VITE_TENANT_SUBDOMAIN?.trim() ||
-  "";
 
-  const [logoUrl, setLogoUrl] = useState("");
-  const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY);
-  const [brandName, setBrandName] = useState("Your workspace");
+  const {
+    branding,
+    applySessionBranding,
+    clearSessionBranding,
+  } = useTheme();
+
+  const tenantSubdomain =
+    getTenantSubdomain() ||
+    getStoredTenantSubdomain() ||
+    import.meta.env.VITE_TENANT_SUBDOMAIN?.trim() ||
+    "";
+
+  const [logoUrl, setLogoUrl] = useState(branding.logoUrl || "");
+  const [primaryColor, setPrimaryColor] = useState(
+    normalizeHex(branding.primaryColor) || DEFAULT_PRIMARY
+  );
+  const [brandName, setBrandName] = useState(
+    branding.brandName || "Your workspace"
+  );
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
-  const [message, setMessage] = useState({ type: "", text: "" });
 
-  const normalizedColor = useMemo(() => normalizeHex(primaryColor), [primaryColor]);
+  const [message, setMessage] = useState({
+    type: "",
+    text: "",
+  });
+
+  const normalizedColor = useMemo(
+    () => normalizeHex(primaryColor),
+    [primaryColor]
+  );
+
   const validLogoUrl = useMemo(() => {
     const value = logoUrl.trim();
+
     if (!value) return true;
-    if (value.startsWith("/") && !value.startsWith("//")) return true;
+
+    if (value.startsWith("/") && !value.startsWith("//")) {
+      return true;
+    }
+
+    if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(value)) {
+      return value.length <= 1500000;
+    }
+
     try {
       const parsed = new URL(value);
       return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -45,6 +110,7 @@ export default function BrandingSettingsPage() {
     }
   }, [logoUrl]);
 
+  // Load existing branding from the tenant database.
   useEffect(() => {
     let active = true;
 
@@ -52,7 +118,7 @@ export default function BrandingSettingsPage() {
       if (!tenantSubdomain) {
         setMessage({
           type: "error",
-          text: "Tenant workspace was not found in this browser session. Please log in again.",
+          text: "Tenant workspace was not found. Please log in again.",
         });
         setIsLoading(false);
         return;
@@ -60,19 +126,46 @@ export default function BrandingSettingsPage() {
 
       try {
         const response = await api.get("/tenant/public-config", {
-          headers: { "X-Tenant-Subdomain": tenantSubdomain },
+          headers: {
+            "X-Tenant-Subdomain": tenantSubdomain,
+          },
         });
+
         if (!active) return;
 
         const tenant = response.data?.tenant || {};
-        setBrandName(tenant.theme?.brandName || tenant.name || "Your workspace");
-        setLogoUrl(tenant.theme?.logoUrl || "");
-        setPrimaryColor(normalizeHex(tenant.theme?.primaryColor) || DEFAULT_PRIMARY);
+        const theme = tenant.theme || {};
+
+        const savedBranding = {
+          primaryColor:
+            normalizeHex(theme.primaryColor) || DEFAULT_PRIMARY,
+          logoUrl: theme.logoUrl || "",
+          brandName: theme.brandName || tenant.name || "",
+        };
+
+        setBrandName(savedBranding.brandName || "Your workspace");
+        setLogoUrl(savedBranding.logoUrl);
+        setPrimaryColor(savedBranding.primaryColor);
+        setLogoFailed(false);
+
+        // Keep ThemeContext synchronized with the loaded database branding.
+        const key = `tenantos-branding:${tenantSubdomain.toLowerCase()}`;
+
+        window.localStorage.setItem(key, JSON.stringify(savedBranding));
+        window.sessionStorage.setItem(
+          "tenantos-session-branding",
+          JSON.stringify(savedBranding)
+        );
+
+        window.dispatchEvent(new Event("tenantos:auth-updated"));
       } catch (error) {
         if (!active) return;
+
         setMessage({
           type: "error",
-          text: error.response?.data?.message || "Could not load the current workspace branding.",
+          text:
+            error.response?.data?.message ||
+            "Could not load the current workspace branding.",
         });
       } finally {
         if (active) setIsLoading(false);
@@ -80,54 +173,122 @@ export default function BrandingSettingsPage() {
     }
 
     loadBranding();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, [tenantSubdomain]);
+
+  async function handleFile(event) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    try {
+      const dataUrl = await readFile(file);
+
+      setLogoUrl(dataUrl);
+      setLogoFailed(false);
+
+      setMessage({
+        type: "success",
+        text: "Logo ready to save.",
+      });
+    } catch (error) {
+      setMessage({
+        type: "error",
+        text: error.message,
+      });
+    }
+
+    event.target.value = "";
+  }
 
   async function handleSave(event) {
     event.preventDefault();
-    setMessage({ type: "", text: "" });
 
-    if (!tenantSubdomain) {
-      setMessage({ type: "error", text: "Tenant subdomain is missing. Please log in again." });
-      return;
-    }
+    setMessage({
+      type: "",
+      text: "",
+    });
+
     if (!normalizedColor) {
-      setMessage({ type: "error", text: "Enter a valid HEX color, for example #223A5E." });
+      setMessage({
+        type: "error",
+        text: "Enter a valid HEX color, for example #223A5E.",
+      });
       return;
     }
+
     if (!validLogoUrl) {
-      setMessage({ type: "error", text: "Enter a valid HTTP/HTTPS logo URL or a local path beginning with /." });
+      setMessage({
+        type: "error",
+        text: "Enter a valid logo URL or upload a supported image.",
+      });
+      return;
+    }
+
+    if (brandName.length > 120) {
+      setMessage({
+        type: "error",
+        text: "Workspace name must not exceed 120 characters.",
+      });
       return;
     }
 
     setIsSaving(true);
-    try {
-      const response = await api.patch(
-        "/tenant/branding",
-        {
-          logoUrl: logoUrl.trim(),
-          theme: { primaryColor: normalizedColor },
-        },
-        { headers: { "X-Tenant-Subdomain": tenantSubdomain } },
-      );
 
-      const updatedTenant = response.data?.tenant;
-      if (updatedTenant?.theme) {
-        setBrandName(updatedTenant.theme.brandName || updatedTenant.name || brandName);
-        setLogoUrl(updatedTenant.theme.logoUrl || "");
-        setPrimaryColor(normalizeHex(updatedTenant.theme.primaryColor) || normalizedColor);
-      }
-      setMessage({ type: "success", text: "Branding settings saved successfully." });
+    try {
+      await applySessionBranding({
+        primaryColor: normalizedColor,
+        logoUrl: logoUrl.trim(),
+        brandName: brandName.trim(),
+      });
+
+      setMessage({
+        type: "success",
+        text: "Branding settings saved successfully.",
+      });
     } catch (error) {
       const status = error.response?.status;
       const serverMessage = error.response?.data?.message;
+
       setMessage({
         type: "error",
-        text: status === 401
-          ? "Your login session is missing or expired. Please log in again."
-          : status === 403
-            ? (serverMessage || "Only a tenant administrator can update branding.")
-            : (serverMessage || "Unable to save branding settings. Please try again."),
+        text:
+          status === 401
+            ? "Your login session is missing or expired. Please log in again."
+            : status === 403
+              ? serverMessage || "Only a tenant administrator can update branding."
+              : serverMessage || error.message || "Unable to save branding.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleReset() {
+    setIsSaving(true);
+
+    try {
+      await clearSessionBranding();
+
+      setPrimaryColor(DEFAULT_PRIMARY);
+      setLogoUrl("");
+      setBrandName("Your workspace");
+      setLogoFailed(false);
+
+      setMessage({
+        type: "success",
+        text: "Original TenantOS branding restored.",
+      });
+    } catch (error) {
+      setMessage({
+        type: "error",
+        text:
+          error.response?.data?.message ||
+          error.message ||
+          "Could not reset branding.",
       });
     } finally {
       setIsSaving(false);
@@ -137,187 +298,335 @@ export default function BrandingSettingsPage() {
   const previewColor = normalizedColor || DEFAULT_PRIMARY;
 
   return (
-    <main className="min-h-screen bg-[#F3F8FD] px-4 py-8 sm:px-6 lg:px-8">
+    <main className="branding-settings-page min-h-screen px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
+
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
             <Link
               to={domain ? `/dashboard/${domain}` : "/select-domain"}
-              className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-[#4D79A8] transition hover:text-[#223A5E]"
+              className="mb-4 inline-flex items-center gap-2 text-sm font-semibold"
             >
-              <ArrowLeft size={16} /> Back to workspace
+              <ArrowLeft size={16} />
+              Back to workspace
             </Link>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#6E9ECC]">Workspace administration</p>
-            <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-[#223A5E]">Branding settings</h1>
-            <p className="mt-2 text-sm text-[#526B87]">Customize your workspace logo and primary brand color.</p>
+
+            <p className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Workspace administration
+            </p>
+
+            <h1 className="mt-1 text-3xl font-extrabold">
+              Branding settings
+            </h1>
+
+            <p className="mt-2 text-sm opacity-75">
+              Customize your workspace logo and primary brand color.
+            </p>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-[#D0E1F2] bg-white px-4 py-2 text-sm font-semibold text-[#355982]">
-            <Palette size={17} /> Tenant branding
+
+          <div className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold">
+            <Palette size={17} />
+            Workspace branding
           </div>
         </div>
 
         {message.text && (
           <div
             role="status"
-            className={`mb-5 flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${
+            className={`mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
               message.type === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-red-200 bg-red-50 text-red-700"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-red-300 bg-red-50 text-red-700"
             }`}
           >
-            {message.type === "success" && <CheckCircle2 size={18} className="mt-0.5 shrink-0" />}
-            <span>{message.text}</span>
+            {message.type === "success" && <CheckCircle2 size={18} />}
+            {message.text}
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.85fr)]">
-          <form onSubmit={handleSave} className="space-y-6 rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:p-7">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.85fr)]">
+
+          <form
+            onSubmit={handleSave}
+            className="branding-panel min-w-0 space-y-6 rounded-2xl border p-5 shadow-lg sm:p-7"
+          >
+
             <section>
               <div className="mb-4 flex items-center gap-3">
-                <div className="rounded-xl bg-[#EAF3FC] p-3 text-[#355982]"><ImageIcon size={21} /></div>
+                <div className="rounded-xl p-3">
+                  <ImageIcon size={22} />
+                </div>
+
                 <div>
-                  <h2 className="font-bold text-[#223A5E]">Company logo</h2>
-                  <p className="text-xs text-[#6B7F95]">Paste a publicly accessible image URL.</p>
+                  <h2 className="font-bold">Company logo</h2>
+                  <p className="text-sm opacity-70">
+                    Upload a logo or use a public image URL.
+                  </p>
                 </div>
               </div>
 
-              <label htmlFor="branding-logo-url" className="mb-2 block text-sm font-semibold text-[#355982]">Logo URL</label>
+              <label
+                htmlFor="branding-logo-file"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Upload logo (PNG, JPG, SVG or WebP)
+              </label>
+
+              <input
+                id="branding-logo-file"
+                type="file"
+                accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                onChange={handleFile}
+                className="block w-full rounded-xl border p-3 text-sm"
+              />
+
+              <label
+                htmlFor="branding-logo-url"
+                className="mb-2 mt-4 block text-sm font-semibold"
+              >
+                Or use a public logo URL
+              </label>
+
               <input
                 id="branding-logo-url"
                 type="url"
-                value={logoUrl}
-                onChange={(event) => { setLogoUrl(event.target.value); setLogoFailed(false); }}
+                value={logoUrl.startsWith("data:") ? "" : logoUrl}
+                onChange={(event) => {
+                  setLogoUrl(event.target.value);
+                  setLogoFailed(false);
+                }}
                 placeholder="https://your-domain.com/logo.png"
-                className="w-full rounded-xl border border-[#C8D8E8] bg-white px-4 py-3 text-sm text-[#223A5E] outline-none transition placeholder:text-[#9AABBD] focus:border-[#6E9ECC] focus:ring-4 focus:ring-[#DCEBFA]"
+                className="w-full rounded-xl border px-4 py-3 text-sm"
               />
-              <p className="mt-2 text-xs text-[#71859B]">Use an HTTPS image URL or a local public asset path such as /tenantos-logo.png.</p>
 
-              <div className="mt-4 flex min-h-32 items-center justify-center rounded-xl border border-dashed border-[#B9CEE3] bg-[#F8FBFE] p-4">
-                {logoUrl.trim() && validLogoUrl && !logoFailed ? (
-                  <img
-                    src={logoUrl.trim()}
-                    alt="Company logo preview"
-                    onError={() => setLogoFailed(true)}
-                    onLoad={() => setLogoFailed(false)}
-                    className="max-h-24 max-w-full object-contain"
-                  />
+              <div className="mt-4 flex min-h-32 items-center justify-center rounded-xl border border-dashed p-4">
+                {logoUrl && validLogoUrl && !logoFailed ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <img
+                      src={logoUrl}
+                      alt="Company logo preview"
+                      onError={() => setLogoFailed(true)}
+                      className="max-h-24 max-w-full object-contain"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogoUrl("");
+                        setLogoFailed(false);
+                      }}
+                      className="inline-flex items-center gap-1 text-sm font-semibold"
+                    >
+                      <X size={14} />
+                      Remove logo
+                    </button>
+                  </div>
                 ) : (
-                  <div className="text-center">
-                    <UploadCloud className="mx-auto mb-2 text-[#7EA6CC]" size={26} />
-                    <p className="text-sm font-semibold text-[#526B87]">
-                      {logoFailed ? "Logo could not be loaded" : logoUrl.trim() ? "Enter a valid logo URL" : "Your logo preview will appear here"}
+                  <div className="text-center opacity-70">
+                    <UploadCloud className="mx-auto mb-2" size={26} />
+                    <p className="text-sm font-semibold">
+                      {logoFailed
+                        ? "Logo could not be loaded"
+                        : "Your logo preview will appear here"}
                     </p>
-                    <p className="mt-1 text-xs text-[#8A9CAF]">PNG, JPG, SVG or WebP</p>
                   </div>
                 )}
               </div>
             </section>
 
-            <div className="border-t border-[#E4EDF6]" />
+            <div className="border-t opacity-30" />
 
             <section>
               <div className="mb-4 flex items-center gap-3">
-                <div className="rounded-xl bg-[#EAF3FC] p-3 text-[#355982]"><Palette size={21} /></div>
-                <div>
-                  <h2 className="font-bold text-[#223A5E]">Primary brand color</h2>
-                  <p className="text-xs text-[#6B7F95]">Choose a color or enter its HEX value.</p>
+                <div className="rounded-xl p-3">
+                  <Palette size={22} />
                 </div>
-              </div>
 
-              <div className="grid gap-4 sm:grid-cols-[88px_minmax(0,1fr)]">
-                <label className="flex cursor-pointer flex-col items-center gap-2 text-xs font-semibold text-[#526B87]">
-                  Color picker
-                  <input
-                    aria-label="Choose primary brand color"
-                    type="color"
-                    value={previewColor.length === 7 ? previewColor : DEFAULT_PRIMARY}
-                    onChange={(event) => setPrimaryColor(event.target.value.toUpperCase())}
-                    className="h-12 w-16 cursor-pointer rounded-lg border border-[#C8D8E8] bg-white p-1"
-                  />
-                </label>
                 <div>
-                  <label htmlFor="branding-primary-color" className="mb-2 block text-sm font-semibold text-[#355982]">HEX color</label>
-                  <input
-                    id="branding-primary-color"
-                    type="text"
-                    value={primaryColor}
-                    onChange={(event) => setPrimaryColor(event.target.value.toUpperCase())}
-                    placeholder="#223A5E"
-                    maxLength={7}
-                    aria-invalid={!normalizedColor}
-                    className={`w-full rounded-xl border px-4 py-3 text-sm uppercase text-[#223A5E] outline-none transition focus:ring-4 focus:ring-[#DCEBFA] ${
-                      normalizedColor ? "border-[#C8D8E8] focus:border-[#6E9ECC]" : "border-red-300 focus:border-red-400"
-                    }`}
-                  />
-                  <p className={`mt-2 text-xs ${normalizedColor ? "text-[#71859B]" : "text-red-600"}`}>
-                    {normalizedColor ? "Valid HEX color." : "Use a 3- or 6-digit HEX value, e.g. #223A5E."}
+                  <h2 className="font-bold">Brand identity</h2>
+                  <p className="text-sm opacity-70">
+                    Customize your workspace name and primary color.
                   </p>
                 </div>
               </div>
-              <div className="mt-4 flex items-center gap-3 rounded-xl border border-[#DCE7F1] bg-[#F8FBFE] p-3">
-                <span className="h-12 w-12 shrink-0 rounded-lg border border-black/5 shadow-inner" style={{ backgroundColor: previewColor }} />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#223A5E]">Selected color</p>
-                  <p className="font-mono text-xs text-[#71859B]">{normalizedColor || "Invalid color"}</p>
+
+              <label
+                htmlFor="brand-name"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Workspace name
+              </label>
+
+              <input
+                id="brand-name"
+                value={brandName}
+                maxLength={120}
+                onChange={(event) => setBrandName(event.target.value)}
+                className="mb-4 w-full rounded-xl border px-4 py-3 text-sm"
+              />
+
+              <div className="grid grid-cols-[90px_minmax(0,1fr)] items-end gap-4">
+
+                <label className="text-sm font-semibold">
+                  Color picker
+                  <input
+                    type="color"
+                    value={previewColor}
+                    onChange={(event) => setPrimaryColor(event.target.value)}
+                    className="mt-2 h-12 w-full cursor-pointer rounded-lg border p-1"
+                  />
+                </label>
+
+                <label
+                  htmlFor="primary-color"
+                  className="text-sm font-semibold"
+                >
+                  HEX color
+                  <input
+                    id="primary-color"
+                    value={primaryColor}
+                    onChange={(event) => setPrimaryColor(event.target.value)}
+                    placeholder="#223A5E"
+                    maxLength={7}
+                    className="mt-2 w-full rounded-xl border px-4 py-3 text-sm"
+                  />
+                </label>
+              </div>
+
+              <div className="mt-4 flex items-center gap-3 rounded-xl border p-4">
+                <span
+                  className="h-12 w-12 rounded-xl"
+                  style={{ background: previewColor }}
+                />
+
+                <div>
+                  <p className="text-sm font-bold">Selected color</p>
+                  <p className="text-sm opacity-70">
+                    {normalizedColor || "Invalid HEX color"}
+                  </p>
                 </div>
               </div>
             </section>
 
-            <button
-              type="submit"
-              disabled={isLoading || isSaving || !normalizedColor || !validLogoUrl}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#223A5E] px-5 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#355982] focus:outline-none focus:ring-4 focus:ring-[#DCEBFA] disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {isSaving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
-              {isSaving ? "Saving branding..." : "Save branding"}
-            </button>
-          </form>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button
+                type="submit"
+                disabled={isLoading || isSaving || !normalizedColor || !validLogoUrl}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 font-bold text-white shadow"
+                style={{ background: previewColor }}
+              >
+                {isSaving ? (
+                  <LoaderCircle size={18} className="animate-spin" />
+                ) : (
+                  <Save size={18} />
+                )}
+                Save workspace branding
+              </button>
 
-          <aside className="h-fit rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_12px_36px_rgba(34,58,94,0.06)] sm:p-7">
-            <div className="mb-5">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#6E9ECC]">Live preview</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[#223A5E]">Your workspace identity</h2>
-              <p className="mt-1 text-sm text-[#71859B]">Preview updates as you edit the fields.</p>
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={isLoading || isSaving}
+                className="rounded-xl border px-5 py-3 text-sm font-semibold disabled:opacity-50"
+              >
+                Restore original
+              </button>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#DCE7F1]">
-              <div className="flex items-center gap-3 border-b border-[#E5EDF5] bg-[#F8FBFE] p-4">
-                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-[#D7E4F0] bg-white">
-                  {logoUrl.trim() && validLogoUrl && !logoFailed
-                    ? <img src={logoUrl.trim()} alt="Live workspace logo" onError={() => setLogoFailed(true)} className="h-full w-full object-contain p-1" />
-                    : <ImageIcon size={22} className="text-[#7EA6CC]" />}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold text-[#223A5E]">{brandName}</p>
-                  <p className="text-xs text-[#7B8EA3]">{tenantSubdomain || "Tenant workspace"}</p>
+            <p className="text-xs opacity-70">
+              Branding is saved in the TenantOS MasterDB and restored
+              automatically when users log in again.
+            </p>
+
+          </form>
+
+          <aside className="branding-panel h-fit rounded-2xl border p-5 shadow-lg sm:p-7">
+
+            <p className="text-xs font-bold uppercase tracking-widest opacity-70">
+              Live preview
+            </p>
+
+            <h2 className="mt-2 text-2xl font-extrabold">
+              Your workspace identity
+            </h2>
+
+            <p className="mt-2 text-sm opacity-70">
+              Preview of your selected logo and color.
+            </p>
+
+            <div className="mt-6 overflow-hidden rounded-2xl border">
+
+              <div
+                className="flex items-center gap-3 p-5"
+                style={{ background: "var(--surface-soft, #EAF3FB)" }}
+              >
+                <img
+                  src={logoUrl || "/tenantos-logo.png"}
+                  alt="Brand preview"
+                  className="h-12 w-12 object-contain"
+                />
+
+                <div>
+                  <p className="font-bold">
+                    {brandName || "Your workspace"}
+                  </p>
+                  <p className="text-xs opacity-70">
+                    {tenantSubdomain || "Tenant workspace"}
+                  </p>
                 </div>
               </div>
-              <div className="space-y-4 p-4">
+
+              <div className="space-y-4 p-5">
+
                 <div>
-                  <p className="text-xs font-semibold text-[#71859B]">Primary action</p>
-                  <button type="button" style={{ backgroundColor: previewColor }} className="mt-2 rounded-lg px-4 py-2.5 text-sm font-bold text-white shadow-sm">
+                  <p className="mb-2 text-xs font-semibold opacity-70">
+                    Primary action
+                  </p>
+
+                  <button
+                    type="button"
+                    className="rounded-xl px-5 py-3 font-semibold text-white"
+                    style={{ background: previewColor }}
+                  >
                     Save changes
                   </button>
                 </div>
+
                 <div>
-                  <p className="text-xs font-semibold text-[#71859B]">Color swatch</p>
-                  <div className="mt-2 flex items-center gap-3">
-                    <span className="h-9 w-9 rounded-lg border border-black/5" style={{ backgroundColor: previewColor }} />
-                    <span className="font-mono text-sm font-semibold text-[#355982]">{normalizedColor || "Invalid HEX"}</span>
+                  <p className="mb-2 text-xs font-semibold opacity-70">
+                    Color swatch
+                  </p>
+
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="h-12 w-12 rounded-xl"
+                      style={{ background: previewColor }}
+                    />
+                    <strong>{previewColor}</strong>
                   </div>
                 </div>
-                <div className="rounded-xl p-4" style={{ backgroundColor: previewColor }}>
-                  <p className="text-xs font-semibold text-white/75">BRANDED WORKSPACE</p>
-                  <p className="mt-1 text-lg font-extrabold text-white">{brandName}</p>
-                  <p className="mt-1 text-xs text-white/85">Your brand color is previewed here.</p>
+
+                <div
+                  className="rounded-xl p-5 text-white"
+                  style={{ background: previewColor }}
+                >
+                  <p className="text-xs font-bold uppercase">
+                    Branded workspace
+                  </p>
+
+                  <h3 className="mt-2 text-xl font-extrabold">
+                    {brandName || "Your workspace"}
+                  </h3>
+
+                  <p className="mt-1 text-sm opacity-90">
+                    Your selected brand color is previewed here.
+                  </p>
                 </div>
+
               </div>
             </div>
-
-            <p className="mt-4 text-xs leading-5 text-[#8294A8]">
-              Saving updates this tenant's logo URL and primary color in the TenantOS master database.
-            </p>
           </aside>
+
         </div>
       </div>
     </main>

@@ -8,6 +8,8 @@ const authRoutes = require('./routes/authRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 const tenantAdminRoutes = require('./routes/tenantAdminRoutes');
+const rbacRoutes = require('./routes/rbacRoutes');
+
 
 
 app.use(cors());
@@ -37,6 +39,8 @@ app.get('/api/tenant/public-config', resolveTenant, (req, res) => {
 });
 
 app.use('/api/tenant', tenantAdminRoutes);
+app.use('/api/rbac', rbacRoutes);
+
 
 const startServer = async () => {
   await connectMasterDB();

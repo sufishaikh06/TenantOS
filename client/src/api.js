@@ -1,3 +1,4 @@
+javascript
 import axios from "axios";
 
 const ignoredSubdomains = new Set(["www", "app", "admin", "localhost", "127.0.0.1"]);
@@ -5,6 +6,7 @@ const TOKEN_KEY = "tenantos-token";
 const USER_KEY = "tenantos-user";
 const TENANT_KEY = "tenantos-tenant";
 const DOMAIN_KEY = "tenantos-business-domain";
+const ACTIVE_TENANT_KEY = "tenantos-active-subdomain";
 
 export function getTenantSubdomain(hostname) {
   const host = String(hostname ?? (typeof window !== "undefined" ? window.location.hostname : ""))
@@ -19,7 +21,8 @@ export function getTenantSubdomain(hostname) {
   }
 
   const rootDomain = (import.meta.env.VITE_ROOT_DOMAIN || "tenantos.com")
-    .toLowerCase().replace(/^\.+|\.+$/g, "");
+    .toLowerCase()
+    .replace(/^\.+|\.+$/g, "");
 
   if (host === rootDomain || !host.endsWith(`.${rootDomain}`)) return null;
 
@@ -30,10 +33,27 @@ export function getTenantSubdomain(hostname) {
 // Read the tenant returned by login so local localhost development can load its branding.
 export function getStoredTenantSubdomain() {
   if (typeof window === "undefined") return null;
+
   try {
-    const raw = window.localStorage.getItem(TENANT_KEY) || window.sessionStorage.getItem(TENANT_KEY);
+    const raw =
+      window.localStorage.getItem(TENANT_KEY) ||
+      window.sessionStorage.getItem(TENANT_KEY);
+
     const tenant = raw ? JSON.parse(raw) : null;
-    return typeof tenant?.subdomain === "string" ? tenant.subdomain.toLowerCase().trim() : null;
+
+    const fromTenant =
+      typeof tenant?.subdomain === "string"
+        ? tenant.subdomain.toLowerCase().trim()
+        : "";
+
+    const fromActiveKey =
+      window.localStorage.getItem(ACTIVE_TENANT_KEY) ||
+      window.sessionStorage.getItem(ACTIVE_TENANT_KEY) ||
+      "";
+
+    const resolved = fromTenant || fromActiveKey.trim().toLowerCase();
+
+    return resolved || null;
   } catch {
     return null;
   }
@@ -42,6 +62,7 @@ export function getStoredTenantSubdomain() {
 // Route domains (food/cosmetics/education) are business categories, NOT tenant subdomains.
 export function getTenantSlug() {
   const hostTenant = getTenantSubdomain();
+
   if (hostTenant) return hostTenant;
 
   if (typeof window !== "undefined") {
@@ -54,6 +75,7 @@ export function getTenantSlug() {
 
 function readStoredValue(key) {
   if (typeof window === "undefined") return null;
+
   try {
     return window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
   } catch {
@@ -61,22 +83,60 @@ function readStoredValue(key) {
   }
 }
 
-export function storeAuthSession({ token, user, tenant, rememberMe = false, businessDomain }) {
+export function storeAuthSession({
+  token,
+  user,
+  tenant,
+  rememberMe = false,
+  businessDomain,
+}) {
   if (!token || typeof window === "undefined") {
     throw new Error("The login response did not include an authentication token.");
   }
 
   clearAuthSession();
+
   const storage = rememberMe ? window.localStorage : window.sessionStorage;
+
   storage.setItem(TOKEN_KEY, token);
+
   if (user) storage.setItem(USER_KEY, JSON.stringify(user));
-  if (tenant) storage.setItem(TENANT_KEY, JSON.stringify(tenant));
-  if (businessDomain) storage.setItem(DOMAIN_KEY, businessDomain);
+
+  if (tenant) {
+    storage.setItem(TENANT_KEY, JSON.stringify(tenant));
+
+    if (typeof tenant.subdomain === "string" && tenant.subdomain.trim()) {
+      storage.setItem(ACTIVE_TENANT_KEY, tenant.subdomain.trim().toLowerCase());
+    }
+  }
+
+  if (businessDomain) {
+    storage.setItem(DOMAIN_KEY, businessDomain.toLowerCase());
+  }
+
+  // Keep tenant branding between logins, but only activate it while authenticated.
+  if (tenant?.subdomain) {
+    const brandKey = `tenantos-branding:${tenant.subdomain.toLowerCase()}`;
+
+    if (tenant.theme) {
+      window.localStorage.setItem(
+        brandKey,
+        JSON.stringify({
+          primaryColor: tenant.theme.primaryColor || "#223A5E",
+          logoUrl: tenant.theme.logoUrl || "",
+          brandName: tenant.theme.brandName || tenant.name || "",
+        })
+      );
+    }
+  }
+
+  window.dispatchEvent(new Event("tenantos:auth-updated"));
 }
 
 export function getAuthToken() {
   return readStoredValue(TOKEN_KEY);
 }
+
 export function getStoredUser() {
   const raw = readStoredValue(USER_KEY);
 
@@ -88,11 +148,52 @@ export function getStoredUser() {
     return null;
   }
 }
+
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
+
   [window.localStorage, window.sessionStorage].forEach((storage) => {
-    [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY].forEach((key) => storage.removeItem(key));
+    [
+      TOKEN_KEY,
+      USER_KEY,
+      TENANT_KEY,
+      DOMAIN_KEY,
+      ACTIVE_TENANT_KEY,
+    ].forEach((key) => storage.removeItem(key));
+
+    storage.removeItem("tenantos-session-branding");
   });
+
+  window.dispatchEvent(new Event("tenantos:branding-reset"));
+}
+
+// Shared logout cleanup: remove both persistent and tab-scoped auth state.
+export function logoutTenantSession(redirectTo = "/select-domain") {
+  clearAuthSession();
+
+  if (typeof window !== "undefined" && redirectTo) {
+    window.location.assign(redirectTo);
+  }
+}
+
+// Never reuse a token from a different tenant subdomain.
+export function syncTenantSessionWithHost() {
+  if (typeof window === "undefined") return false;
+
+  const hostTenant = getTenantSubdomain();
+
+  if (!hostTenant || !getAuthToken()) return false;
+
+  const sessionTenant = getStoredTenantSubdomain();
+  const activeTenant = readStoredValue(ACTIVE_TENANT_KEY);
+  const expectedTenant = sessionTenant || activeTenant;
+
+  if (!expectedTenant || expectedTenant.toLowerCase() !== hostTenant.toLowerCase()) {
+    clearAuthSession();
+    return true;
+  }
+
+  return false;
 }
 
 export function getStoredBusinessDomain() {
@@ -101,8 +202,17 @@ export function getStoredBusinessDomain() {
 
 export function storeSelectedBusinessDomain(domain) {
   if (typeof window === "undefined") return;
+
   const normalized = String(domain || "").toLowerCase();
+
   if (!["food", "cosmetics", "education"].includes(normalized)) return;
+
+  const currentDomain = getStoredBusinessDomain();
+
+  if (currentDomain && currentDomain !== normalized) {
+    clearAuthSession();
+  }
+
   window.sessionStorage.setItem(DOMAIN_KEY, normalized);
 }
 
@@ -113,29 +223,50 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  // Clear stale tenant credentials before any request can send them to another host.
+  syncTenantSessionWithHost();
+
   config.headers = config.headers || {};
+
   const requestUrl = String(config.url || "");
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/i.test(requestUrl);
 
- const tenant =
-  getTenantSubdomain() ||
-  getStoredTenantSubdomain() ||
-  import.meta.env.VITE_TENANT_SUBDOMAIN?.trim();
+  if (isLoginRequest) {
+    delete config.headers["X-Tenant-Subdomain"];
+    delete config.headers["x-tenant-subdomain"];
+  } else {
+    const tenant =
+      getTenantSubdomain() ||
+      getStoredTenantSubdomain();
 
-if (!isLoginRequest && tenant) {
-  config.headers["X-Tenant-Subdomain"] = tenant;
-} else {
-  delete config.headers["X-Tenant-Subdomain"];
-}
+    const explicitTenant =
+      config.headers["X-Tenant-Subdomain"] ||
+      config.headers["x-tenant-subdomain"];
+
+    const fallbackTenant = import.meta.env.VITE_TENANT_SUBDOMAIN?.trim();
+
+    const resolvedTenant = tenant || explicitTenant || fallbackTenant;
+
+    if (resolvedTenant) {
+      config.headers["X-Tenant-Subdomain"] =
+        String(resolvedTenant).trim().toLowerCase();
+    }
+  }
 
   if (isLoginRequest) {
     delete config.headers.Authorization;
   } else {
     const token = getAuthToken();
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
 
-  if (typeof window !== "undefined") config.headers["X-Tenant-Host"] = window.location.hostname;
+  if (typeof window !== "undefined") {
+    config.headers["X-Tenant-Host"] = window.location.hostname;
+  }
+
   return config;
 });
 

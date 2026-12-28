@@ -210,7 +210,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
   };
 
   return (
-    <main className="min-h-[calc(100vh-73px)] bg-[#F3F8FD] px-4 py-6 text-[#223A5E] sm:px-6 lg:px-8">
+    <main className="education-dashboard min-h-[calc(100vh-73px)] bg-[#F3F8FD] px-4 py-6 text-[#223A5E] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         <section className="relative overflow-hidden rounded-3xl bg-[#223A5E] px-5 py-6 text-white shadow-[0_18px_40px_rgba(34,58,94,0.18)] sm:px-8 sm:py-8">
           <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border-[28px] border-[#355982] opacity-70" />

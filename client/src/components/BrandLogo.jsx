@@ -1,20 +1,6 @@
+import { useTheme } from "../context/ThemeContext.jsx";
 
-import React from "react";
-
-function BrandLogo({ className = "" }) {
-  return (
-    <div className={`brand-logo ${className}`}>
-      <img
-        src="/tenantos-logo.png"
-        alt="TenantOS Logo"
-        className="brand-logo-icon"
-      />
-
-      <span className="brand-logo-text">
-        TenantOS
-      </span>
-    </div>
-  );
+export default function BrandLogo({ className = "", alt = "TenantOS logo", ...props }) {
+  const { brand } = useTheme();
+  return <img src={brand.logoUrl || "/tenantos-logo.png"} alt={alt} className={className} onError={(event) => { event.currentTarget.src = "/tenantos-logo.png"; }} {...props} />;
 }
-
-export default BrandLogo;
