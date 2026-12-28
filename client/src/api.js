@@ -1,4 +1,3 @@
-javascript
 import axios from "axios";
 
 const ignoredSubdomains = new Set(["www", "app", "admin", "localhost", "127.0.0.1"]);
