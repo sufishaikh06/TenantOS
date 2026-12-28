@@ -6,6 +6,7 @@ const accountSchema = new mongoose.Schema({
   domain: { type: String, required: true, enum: ['food', 'cosmetics', 'education'] },
   passwordHash: { type: String, required: true },
   subdomain: { type: String, required: true, lowercase: true, trim: true },
+  role: { type: String, default: 'admin', lowercase: true, trim: true },
   isEmailVerified: { type: Boolean, default: false },
   registrationStatus: { type: String, enum: ['pending', 'active'], default: 'pending' },
 }, { timestamps: true });

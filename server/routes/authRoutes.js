@@ -82,7 +82,7 @@ router.post('/verify-demo-otp', async (req, res) => {
 
     const token = jwt.sign({
       accountId: String(account._id),
-      role: "Admin",
+      role: account.role || "admin",
       tenantId: String(tenant._id),
       subdomain: account.subdomain,
       businessDomain: account.domain,
@@ -93,7 +93,7 @@ router.post('/verify-demo-otp', async (req, res) => {
       success: true,
       message: 'Demo email verification successful and tenant workspace is ready.',
       token,
-      user: { id: String(account._id), name: account.companyName, email: account.email, role: 'Admin' },
+      user: { id: String(account._id), name: account.companyName, email: account.email, role: account.role || 'admin' },
       tenant: {
         id: String(tenant._id),
         name: tenant.name,
@@ -140,7 +140,7 @@ router.post('/login', async (req, res) => {
     if (!secret) return res.status(500).json({ success: false, message: 'JWT_SECRET is not configured on the server.' });
     const token = jwt.sign({
       accountId: String(account._id),
-      role: "Admin",
+      role: account.role || "admin",
       tenantId: String(tenant._id),
       subdomain: account.subdomain,
       businessDomain: account.domain,
@@ -150,7 +150,7 @@ router.post('/login', async (req, res) => {
     return res.json({
       success: true,
       token,
-      user: { id: String(account._id), name: account.companyName, email: account.email, role: 'Admin' },
+      user: { id: String(account._id), name: account.companyName, email: account.email, role: account.role || 'admin' },
       tenant: {
         id: String(tenant._id),
         name: tenant.name,
@@ -163,6 +163,70 @@ router.post('/login', async (req, res) => {
   } catch (error) {
     console.error('[Auth:Login]', error);
     return res.status(500).json({ success: false, message: error.message || 'Login failed. Please try again.' });
+  }
+});
+
+
+// GET /api/auth/users — tenant-scoped member roster.
+const { resolveTenant } = require('../middleware/tenantResolver');
+const { authMiddleware } = require('../middleware/authMiddleware');
+const { requirePermission } = require('../middleware/rbacMiddleware');
+const Role = require('../models/master/Role');
+const { SYSTEM_ROLES } = require('../utils/permissionCatalog');
+
+router.get('/users', resolveTenant, authMiddleware, requirePermission('users', 'read', '*'), async (req, res) => {
+  try {
+    const members = await Account.find({ subdomain: req.tenant.subdomain })
+      .select('_id companyName email role registrationStatus createdAt')
+      .sort({ createdAt: 1 })
+      .lean();
+    return res.json({
+      success: true,
+      users: members.map((member) => ({
+        id: String(member._id),
+        name: member.companyName,
+        email: member.email,
+        role: member.role || 'admin',
+        status: member.registrationStatus || 'active',
+        joinedAt: member.createdAt,
+      })),
+    });
+  } catch (error) {
+    console.error('[Auth:Users] Failed to list tenant users:', error);
+    return res.status(500).json({ success: false, message: 'Could not retrieve workspace members.' });
+  }
+});
+
+// PATCH /api/auth/users/:userId/role — assign an active tenant role to a member.
+router.patch('/users/:userId/role', resolveTenant, authMiddleware, requirePermission('users', 'manage', '*'), async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const roleSlug = String(req.body?.role || '').toLowerCase().trim();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(roleSlug)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid role.' });
+    }
+
+    const isDefaultRole = Boolean(SYSTEM_ROLES[roleSlug]);
+    const tenantRole = await Role.findOne({ tenantId: req.tenant._id, slug: roleSlug }).lean();
+    if (!isDefaultRole && !tenantRole) {
+      return res.status(404).json({ success: false, message: 'The selected role does not exist in this workspace.' });
+    }
+    if (tenantRole && tenantRole.isActive === false) {
+      return res.status(403).json({ success: false, message: 'This role is disabled and cannot be assigned.' });
+    }
+
+    const member = await Account.findOne({ _id: userId, subdomain: req.tenant.subdomain });
+    if (!member) return res.status(404).json({ success: false, message: 'Workspace member not found.' });
+    member.role = roleSlug;
+    await member.save();
+    return res.json({
+      success: true,
+      message: 'Member role updated. The new permissions apply the next time this member signs in.',
+      user: { id: String(member._id), name: member.companyName, email: member.email, role: member.role, status: member.registrationStatus },
+    });
+  } catch (error) {
+    console.error('[Auth:Users] Failed to assign role:', error);
+    return res.status(500).json({ success: false, message: 'Could not update member role.' });
   }
 });
 

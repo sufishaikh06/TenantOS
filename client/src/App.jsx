@@ -8,6 +8,9 @@ import DomainSelectionPage from "./pages/public/DomainSelectionPage.jsx";
 import SignupPage from "./pages/public/SignupPage.jsx";
 import LoginPage from "./pages/login/LoginPage.jsx";
 import BrandingSettingsPage from "./pages/settings/BrandingSettingsPage.jsx";
+import RoleMatrixPage from "./pages/settings/RoleMatrixPage.jsx";
+import UserManagementPage from "./pages/settings/UserManagementPage.jsx";
+import { PermissionProvider, usePermissions } from "./context/PermissionContext.jsx";
 import { getStoredBusinessDomain, getAuthToken, logoutTenantSession } from "./api.js";
 import ThemeToggle from "./components/ThemeToggle.jsx";
 import EducationDashboard from "./pages/education/EducationDashboard";
@@ -33,6 +36,7 @@ function PlaceholderPage({ label }) {
 function AppContent() {
   const { pathname } = useLocation();
   const { brand } = useTheme();
+  const { hasPermission } = usePermissions();
   const hideHeader = pathname === "/" || pathname === "/select-domain" || pathname === "/signup" || pathname.startsWith("/login/");
   return (
     <div className="min-h-screen">
@@ -51,6 +55,12 @@ function AppContent() {
                 >
                   Branding Settings
                 </Link>
+              )}
+              {pathname.startsWith("/dashboard/") && hasPermission("roles", "read", "*") && (
+                <Link to={`/dashboard/${(pathname.match(/^\/dashboard\/(food|cosmetics|education)/i)?.[1] || getStoredBusinessDomain() || "cosmetics").toLowerCase()}/settings/roles`} className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">Roles</Link>
+              )}
+              {pathname.startsWith("/dashboard/") && hasPermission("users", "read", "*") && (
+                <Link to={`/dashboard/${(pathname.match(/^\/dashboard\/(food|cosmetics|education)/i)?.[1] || getStoredBusinessDomain() || "cosmetics").toLowerCase()}/settings/users`} className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">Users</Link>
               )}
               <Link to="/select-domain" className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">
                 Change Domain
@@ -79,6 +89,8 @@ function AppContent() {
         <Route path="/dashboard/cosmetics" element={<CosmeticsDashboard />} />
         <Route path="/dashboard/education" element={<EducationDashboard />} />
         <Route path="/dashboard/:domain/settings/branding" element={<BrandingSettingsPage />} />
+        <Route path="/dashboard/:domain/settings/roles" element={<RoleMatrixPage />} />
+        <Route path="/dashboard/:domain/settings/users" element={<UserManagementPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>
@@ -86,5 +98,5 @@ function AppContent() {
 }
 
 export default function App() {
-  return <BrowserRouter><ThemeProvider><AppContent /></ThemeProvider></BrowserRouter>;
+  return <BrowserRouter><ThemeProvider><PermissionProvider><AppContent /></PermissionProvider></ThemeProvider></BrowserRouter>;
 }
