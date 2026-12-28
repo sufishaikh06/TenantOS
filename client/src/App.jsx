@@ -12,6 +12,7 @@ import { getStoredBusinessDomain, getAuthToken, logoutTenantSession } from "./ap
 import ThemeToggle from "./components/ThemeToggle.jsx";
 import EducationDashboard from "./pages/education/EducationDashboard";
 import CosmeticsDashboard from "./pages/cosmetics/CosmeticsDashboard";
+import FoodDashboard from "./pages/food/FoodDashboard.jsx";
 import { ThemeProvider, useTheme } from "./context/ThemeContext.jsx";
 
 function PlaceholderPage({ label }) {
@@ -44,7 +45,7 @@ function AppContent() {
               <span>{brand.brandName || "TenantOS"}</span>
             </Link>
             <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
-              {pathname.startsWith("/dashboard/") && (
+              {pathname.startsWith("/dashboard/") && getAuthToken() && (
                 <Link
                   to={`/dashboard/${(pathname.match(/^\/dashboard\/(food|cosmetics|education)/i)?.[1] || getStoredBusinessDomain() || "cosmetics").toLowerCase()}/settings/branding`}
                   className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] hover:text-[#223A5E] focus:outline-none focus:ring-2 focus:ring-[#9FC0E3] sm:px-4 sm:text-sm"
@@ -52,9 +53,7 @@ function AppContent() {
                   Branding Settings
                 </Link>
               )}
-              <Link to="/select-domain" className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">
-                Change Domain
-              </Link>
+              {!getAuthToken() && <Link to="/select-domain" className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm">Change Domain</Link>}
               <ThemeToggle />
               {getAuthToken() && (
                 <button
@@ -75,10 +74,11 @@ function AppContent() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<Navigate to="/select-domain" replace />} />
         <Route path="/login/:domain" element={<LoginPage />} />
-        <Route path="/dashboard/food" element={<PlaceholderPage label="Food Dashboard" />} />
+         <Route path="/dashboard/food" element={<FoodDashboard />} />
         <Route path="/dashboard/cosmetics" element={<CosmeticsDashboard />} />
         <Route path="/dashboard/education" element={<EducationDashboard />} />
-        <Route path="/dashboard/:domain/settings/branding" element={<BrandingSettingsPage />} />
+         <Route path="/settings/branding" element={<BrandingSettingsPage />} />
+         <Route path="/dashboard/:domain/settings/branding" element={<BrandingSettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

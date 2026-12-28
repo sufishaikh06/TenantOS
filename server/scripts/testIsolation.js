@@ -404,7 +404,7 @@ const runLiveHttpTests = async () => {
         return;
     }
 
-    let pwTenantId = '65f000000000000000000001';
+    let pwTenantId = null;
     let hasRealTenantIds = false;
     let mongooseInstance = null;
 
@@ -419,11 +419,15 @@ const runLiveHttpTests = async () => {
                 hasRealTenantIds = true;
             }
         } catch (err) {
-            console.warn(`Warning: Could not query MasterDB for live tenant IDs (${err.message}).`);
+            console.error(`Could not query MasterDB for live tenant IDs: ${err.message}`);
         }
     }
 
     try {
+        if (!hasRealTenantIds) {
+            record('Load real pw tenant ID', false, 'MASTER_DB_URI did not return an active pw tenant; live assertions cannot run safely.');
+            return;
+        }
         const pwAdminToken = signToken(
             { userId: 'test_pw_admin', tenantId: pwTenantId, subdomain: 'pw', role: 'Admin' },
             secret
@@ -518,7 +522,7 @@ const runLiveHttpTests = async () => {
         });
         record(
             'Manager PATCH /api/tenant/branding on pw -> 403',
-            hasRealTenantIds ? status === 403 : status === 403,
+            status === 403,
             `expected 403, got ${status}`
         );
 

@@ -1,4 +1,4 @@
-import { getAuthToken } from "../../api";
+import { getAuthToken, getStoredTenantSubdomain } from "../../api";
 import { EDUCATION_TENANTS } from "./educationMockData";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
@@ -91,6 +91,7 @@ function normalizeKpis(records, batches, faculty, payload) {
 
 export async function fetchEducationWorkspace(subdomain, options = {}) {
   try {
+    subdomain = getStoredTenantSubdomain() || subdomain;
     const headers = { "Content-Type": "application/json", "x-tenant-subdomain": subdomain };
     const token = getAuthToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -125,6 +126,7 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
 }
 
 export async function createEducationBatch(subdomain, batchInput) {
+  subdomain = getStoredTenantSubdomain() || subdomain;
   const batch = {
     ...batchInput,
     id: batchInput.id || `education-${subdomain}-${Date.now()}`,

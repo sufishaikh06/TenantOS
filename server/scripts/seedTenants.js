@@ -22,7 +22,7 @@ const SEED_TENANTS = [
     {
         name: 'PhysicsWallah',
         subdomain: 'pw',
-        domain: 'education',
+        domain: 'Education',
         dbName: 'tenant_pw',
         theme: {
             primaryColor: '#1E3A8A',
@@ -37,7 +37,7 @@ const SEED_TENANTS = [
     {
         name: 'Unacademy',
         subdomain: 'unacademy',
-        domain: 'education',
+        domain: 'Education',
         dbName: 'tenant_unacademy',
         theme: {
             primaryColor: '#047857',
@@ -52,7 +52,7 @@ const SEED_TENANTS = [
     {
         name: 'Swiggy',
         subdomain: 'swiggy',
-        domain: 'food',
+        domain: 'Food',
         dbName: 'tenant_swiggy',
         theme: {
             primaryColor: '#C2410C',
@@ -67,7 +67,7 @@ const SEED_TENANTS = [
     {
         name: 'Nykaa',
         subdomain: 'nykaa',
-        domain: 'cosmetics',
+        domain: 'Cosmetics',
         dbName: 'tenant_nykaa',
         theme: {
             primaryColor: '#BE185D',
@@ -104,7 +104,7 @@ const seedTenants = async () => {
                 { $set: tenantPayload },
                 {
                     upsert: true,
-                    new: true,
+                    returnDocument: 'after',
                     runValidators: true,
                     setDefaultsOnInsert: true,
                 }

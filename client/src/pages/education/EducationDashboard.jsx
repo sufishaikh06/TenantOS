@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { EDUCATION_TENANTS } from "./educationMockData";
 import { createEducationBatch, fetchEducationWorkspace } from "./educationApi";
+import { getActiveTenant, getStoredUser } from "../../api.js";
 
 const statusStyles = {
   Live: "bg-[#E4F3EC] text-[#26734D]",
@@ -74,9 +75,11 @@ function KpiCard({ icon: Icon, label, value, detail }) {
   );
 }
 
-function EducationDashboard({ role: initialRole = "Admin" }) {
-  const [activeTenantKey, setActiveTenantKey] = useState("pw");
-  const [role, setRole] = useState(initialRole === "Manager" ? "Manager" : "Admin");
+function EducationDashboard() {
+  const storedTenant = getActiveTenant() || {};
+  const storedUser = getStoredUser() || {};
+  const [activeTenantKey, setActiveTenantKey] = useState(storedTenant.subdomain || "pw");
+  const [role] = useState(storedUser.role || "Viewer");
   const [batchSearch, setBatchSearch] = useState("");
   const [batchCategory, setBatchCategory] = useState("All");
   const [facultySearch, setFacultySearch] = useState("");
@@ -100,9 +103,9 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
     unacademy: EDUCATION_TENANTS.unacademy.kpis.avgAttendance,
   }));
 
-  const tenant = EDUCATION_TENANTS[activeTenantKey];
-  const batches = tenantBatches[activeTenantKey];
-  const faculty = tenantFaculty[activeTenantKey];
+  const tenant = { ...(EDUCATION_TENANTS[activeTenantKey] || EDUCATION_TENANTS.pw), ...storedTenant, subdomain: storedTenant.subdomain || activeTenantKey, name: storedTenant.name || EDUCATION_TENANTS[activeTenantKey]?.name || EDUCATION_TENANTS.pw.name };
+  const batches = tenantBatches[activeTenantKey] || [];
+  const faculty = tenantFaculty[activeTenantKey] || [];
 
   const loadWorkspace = async (subdomain, { refresh = false } = {}) => {
     if (refresh) setIsRefreshing(true);
@@ -184,10 +187,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
       setNewBatch(initialBatch);
       setShowNewBatch(false);
     } else {
-      setFeedback({ type: "error", message: `${result.error}. Batch kept as a local preview.` });
-      setTenantBatches((current) => ({ ...current, [activeTenantKey]: [result.batch, ...current[activeTenantKey]] }));
-      setNewBatch(initialBatch);
-      setShowNewBatch(false);
+      setFeedback({ type: "error", message: result.error });
     }
   };
 
@@ -219,7 +219,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#D0E1F2]">Education workspace</span>
-                 <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}.localhost</span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}</span>
                  <span title={sourceStatus.reason || "Connected to the workspace API"} className={`rounded-full px-3 py-1 text-xs font-bold ${sourceStatus.source === "live" ? "bg-[#E4F3EC] text-[#26734D]" : "bg-[#FFF4D8] text-[#8B6417]"}`}>
                    {sourceStatus.source === "live" ? "Live API" : "Demo Fallback"}
                  </span>
@@ -228,28 +228,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
               <p className="mt-2 max-w-2xl text-sm text-[#D0E1F2] sm:text-base">{tenant.tagline}</p>
             </div>
             <div className="flex flex-col items-start gap-4 xl:items-end">
-              <div className="flex rounded-xl border border-white/15 bg-white/10 p-1" aria-label="Tenant switcher">
-                {Object.values(EDUCATION_TENANTS).map((option) => (
-                  <button
-                    key={option.subdomain}
-                    type="button"
-                    onClick={() => switchTenant(option.subdomain)}
-                    className={`rounded-lg px-3 py-2 text-xs font-bold transition sm:px-4 ${activeTenantKey === option.subdomain ? "bg-white text-[#223A5E] shadow-sm" : "text-[#D0E1F2] hover:bg-white/10"}`}
-                  >
-                    {option.name}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-[#D0E1F2]">Workspace role</span>
-                <div className="flex rounded-lg border border-white/15 bg-white/10 p-1">
-                  {["Admin", "Manager"].map((option) => (
-                    <button key={option} type="button" onClick={() => setRole(option)} className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${role === option ? "bg-[#6E9ECC] text-white" : "text-[#D0E1F2] hover:bg-white/10"}`}>
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
+               <span className="rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">{role}</span>
               <button type="button" onClick={() => loadWorkspace(activeTenantKey, { refresh: true })} disabled={isRefreshing} title={sourceStatus.reason || "Refresh workspace data"} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh</button>
             </div>
           </div>
@@ -280,7 +259,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
               <div className="flex items-center gap-2"><BookOpen size={19} className="text-[#4D79A8]" /><h2 className="text-lg font-extrabold">Batch management</h2></div>
               <p className="mt-1 text-sm text-[#526B87]">Track enrollment and live learning operations.</p>
             </div>
-            {role === "Admin" && <button type="button" onClick={() => setShowNewBatch(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#355982]"><Plus size={17} /> New Batch</button>}
+             {["Admin", "Manager"].includes(role) && <button type="button" onClick={() => setShowNewBatch(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#355982]"><Plus size={17} /> New Batch</button>}
           </div>
           <div className="flex flex-col gap-3 border-b border-[#D0E1F2] bg-[#FAFCFE] p-4 sm:flex-row sm:items-center">
             <label className="relative min-w-0 flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6E9ECC]" /><input value={batchSearch} onChange={(event) => setBatchSearch(event.target.value)} placeholder="Search batch or lead faculty" className="w-full rounded-xl border border-[#D0E1F2] bg-white py-2.5 pl-10 pr-4 text-sm text-[#223A5E] outline-none transition placeholder:text-[#8AA4BF] focus:border-[#4D79A8] focus:ring-2 focus:ring-[#D0E1F2]" /></label>
