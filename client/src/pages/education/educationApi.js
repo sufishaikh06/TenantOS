@@ -19,6 +19,16 @@ function fallback(subdomain, reason) {
   };
 }
 
+function emptyLiveWorkspace(payload) {
+  return {
+    source: "live",
+    reason: "Connected to the workspace API; no Education records have been created yet.",
+    batches: [],
+    faculty: [],
+    kpis: normalizeKpis([], [], [], payload),
+  };
+}
+
 function unwrapRecords(payload) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.items)) return payload.items;
@@ -109,9 +119,7 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
     const records = unwrapRecords(payload).filter(isEducationRecord);
     const batches = records.filter(isBatch).map(normalizeBatch);
     const faculty = records.filter(isFaculty).map(normalizeFaculty);
-    if (!batches.length && !faculty.length) {
-      return fallback(subdomain, "Backend returned no compatible Education records — showing demo dataset");
-    }
+    if (!batches.length && !faculty.length) return emptyLiveWorkspace(payload);
 
     return {
       source: "live",

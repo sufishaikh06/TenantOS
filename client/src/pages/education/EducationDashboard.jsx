@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { EDUCATION_TENANTS } from "./educationMockData";
 import { createEducationBatch, fetchEducationWorkspace } from "./educationApi";
-import { getActiveTenant, getStoredUser } from "../../api.js";
+import { getActiveTenant, getAuthToken, getStoredUser } from "../../api.js";
 
 const statusStyles = {
   Live: "bg-[#E4F3EC] text-[#26734D]",
@@ -40,6 +40,18 @@ const initialBatch = {
 
 function formatNumber(value) {
   return new Intl.NumberFormat("en-IN").format(value);
+}
+
+function getWorkspaceOrigin(subdomain) {
+  if (typeof window === "undefined" || !subdomain) return "";
+  const configuredBase = String(import.meta.env.VITE_BASE_DOMAIN || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const hostname = window.location.hostname;
+  const port = window.location.port ? `:${window.location.port}` : "";
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return `http://${subdomain}.localhost${port}`;
+  }
+  const baseHost = configuredBase || hostname.split(".").slice(-2).join(".");
+  return `${window.location.protocol}//${subdomain}.${baseHost}${port}`;
 }
 
 function ProgressBar({ value, max, tone = "bg-[#4D79A8]" }) {
@@ -106,6 +118,11 @@ function EducationDashboard() {
   const tenant = { ...(EDUCATION_TENANTS[activeTenantKey] || EDUCATION_TENANTS.pw), ...storedTenant, subdomain: storedTenant.subdomain || activeTenantKey, name: storedTenant.name || EDUCATION_TENANTS[activeTenantKey]?.name || EDUCATION_TENANTS.pw.name };
   const batches = tenantBatches[activeTenantKey] || [];
   const faculty = tenantFaculty[activeTenantKey] || [];
+  const tenantWorkspaceOrigin = getWorkspaceOrigin(tenant.subdomain);
+  const shouldOfferTenantHost = typeof window !== "undefined"
+    && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+    && Boolean(getAuthToken())
+    && Boolean(tenantWorkspaceOrigin);
 
   const loadWorkspace = async (subdomain, { refresh = false } = {}) => {
     if (refresh) setIsRefreshing(true);
@@ -219,7 +236,7 @@ function EducationDashboard() {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#D0E1F2]">Education workspace</span>
-                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}</span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenantWorkspaceOrigin.replace(/^https?:\/\//, "")}</span>
                  <span title={sourceStatus.reason || "Connected to the workspace API"} className={`rounded-full px-3 py-1 text-xs font-bold ${sourceStatus.source === "live" ? "bg-[#E4F3EC] text-[#26734D]" : "bg-[#FFF4D8] text-[#8B6417]"}`}>
                    {sourceStatus.source === "live" ? "Live API" : "Demo Fallback"}
                  </span>
@@ -229,6 +246,7 @@ function EducationDashboard() {
             </div>
             <div className="flex flex-col items-start gap-4 xl:items-end">
                <span className="rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">{role}</span>
+               {shouldOfferTenantHost && <a href={`${tenantWorkspaceOrigin}/dashboard/education`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#D0E1F2] underline decoration-white/40 underline-offset-2 hover:text-white">Open at {tenantWorkspaceOrigin.replace(/^https?:\/\//, "")}</a>}
               <button type="button" onClick={() => loadWorkspace(activeTenantKey, { refresh: true })} disabled={isRefreshing} title={sourceStatus.reason || "Refresh workspace data"} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh</button>
             </div>
           </div>
