@@ -4,6 +4,8 @@ const accountSchema = new mongoose.Schema({
   companyName: { type: String, required: true, trim: true, maxlength: 120 },
   email: { type: String, required: true, trim: true, lowercase: true, unique: true, index: true },
   domain: { type: String, required: true, enum: ['food', 'cosmetics', 'education'] },
+  tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', index: true },
+  role: { type: String, enum: ['Admin', 'Manager', 'Viewer'], default: 'Admin' },
   passwordHash: { type: String, required: true },
   subdomain: { type: String, required: true, lowercase: true, trim: true },
   isEmailVerified: { type: Boolean, default: false },

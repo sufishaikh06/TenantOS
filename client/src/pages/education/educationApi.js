@@ -1,4 +1,4 @@
-import { getAuthToken } from "../../api";
+import { getAuthToken, getStoredTenantSubdomain } from "../../api";
 import { EDUCATION_TENANTS } from "./educationMockData";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
@@ -16,6 +16,16 @@ function fallback(subdomain, reason) {
     batches: [...demo.batches],
     faculty: [...demo.faculty],
     kpis: { ...demo.kpis },
+  };
+}
+
+function emptyLiveWorkspace(payload) {
+  return {
+    source: "live",
+    reason: "Connected to the workspace API; no Education records have been created yet.",
+    batches: [],
+    faculty: [],
+    kpis: normalizeKpis([], [], [], payload),
   };
 }
 
@@ -91,6 +101,7 @@ function normalizeKpis(records, batches, faculty, payload) {
 
 export async function fetchEducationWorkspace(subdomain, options = {}) {
   try {
+    subdomain = getStoredTenantSubdomain() || subdomain;
     const headers = { "Content-Type": "application/json", "x-tenant-subdomain": subdomain };
     const token = getAuthToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -108,9 +119,7 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
     const records = unwrapRecords(payload).filter(isEducationRecord);
     const batches = records.filter(isBatch).map(normalizeBatch);
     const faculty = records.filter(isFaculty).map(normalizeFaculty);
-    if (!batches.length && !faculty.length) {
-      return fallback(subdomain, "Backend returned no compatible Education records — showing demo dataset");
-    }
+    if (!batches.length && !faculty.length) return emptyLiveWorkspace(payload);
 
     return {
       source: "live",
@@ -125,6 +134,7 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
 }
 
 export async function createEducationBatch(subdomain, batchInput) {
+  subdomain = getStoredTenantSubdomain() || subdomain;
   const batch = {
     ...batchInput,
     id: batchInput.id || `education-${subdomain}-${Date.now()}`,

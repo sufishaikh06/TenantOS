@@ -1,159 +1,100 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const getCosmeticsProductModel = require('../models/tenant/CosmeticsProduct');
-const getWorkspaceItemModel = require('../models/tenant/WorkspaceItem');
-const { authMiddleware, requireRole } = require('../middleware/authMiddleware');
+const getEducationItemModel = require('../models/tenant/EducationItem');
+const getFoodItemModel = require('../models/tenant/FoodWorkspaceItem');
+const { authMiddleware } = require('../middleware/authMiddleware');
+const { requireWorkspacePermission } = require('../middleware/rbacMiddleware');
 
 const router = express.Router();
 
-// Workspace endpoints are tenant scoped and require a valid login.
-const checkCosmeticsTenant = (req, res, next) => {
-    if (!req.tenant || String(req.tenant.domain).toLowerCase() !== 'cosmetics') {
-        return res.status(403).json({
-            success: false,
-            message: 'This workspace is available only to Cosmetics tenants.',
-        });
-    }
+function getModel(req) {
+    const domain = String(req.tenant?.domain || '').toLowerCase();
+    if (domain === 'education') return getEducationItemModel(req.tenantDb);
+    if (domain === 'food') return getFoodItemModel(req.tenantDb);
+    if (domain === 'cosmetics') return getCosmeticsProductModel(req.tenantDb);
+    const error = new Error('Unsupported tenant domain');
+    error.status = 400;
+    throw error;
+}
 
-    next();
-};
+function serialize(record) {
+    const value = record?.toObject ? record.toObject() : record;
+    return { ...value, id: value?.id || String(value?._id) };
+}
 
-// Apply Cosmetics tenant validation to workspace routes
 router.use(authMiddleware);
 
-const requireFoodAdmin = (req, res, next) => {
-    if (String(req.tenant?.domain).toLowerCase() !== 'food') return next();
-    return requireRole('admin', 'owner', 'superadmin')(req, res, next);
-};
-
-router.get('/items', async (req, res, next) => {
-    if (String(req.tenant?.domain).toLowerCase() !== 'food') return next();
+router.get('/items', requireWorkspacePermission('read', '*'), async (req, res) => {
     try {
-        const WorkspaceItem = getWorkspaceItemModel(req.tenantDb);
-        const items = await WorkspaceItem.find({ domain: 'food' }).sort({ createdAt: -1 }).lean();
-        return res.json({ success: true, count: items.length, items });
+        const Model = getModel(req);
+        const query = req.query.itemType ? { itemType: String(req.query.itemType) } : {};
+        const records = await Model.find(query).sort({ createdAt: -1 }).lean();
+        const items = records.map(serialize);
+        return res.json({ success: true, domain: req.tenant.domain, count: items.length, data: items, items });
     } catch (error) {
-        return res.status(500).json({ success: false, message: 'Failed to retrieve food workspace items.' });
+        console.error(`[WorkspaceRoutes] GET failed: ${error.message}`);
+        return res.status(error.status || 500).json({ success: false, message: 'Failed to retrieve workspace items.' });
     }
 });
 
-router.post('/items', requireFoodAdmin, async (req, res, next) => {
-    if (String(req.tenant?.domain).toLowerCase() !== 'food') return next();
-    const { title, type = 'order', status = 'new', amount = 0, slaMinutes = 0, assignedTo = '' } = req.body || {};
-    if (!String(title || '').trim()) return res.status(400).json({ success: false, message: 'Item name is required.' });
-    if (type !== 'order') return res.status(400).json({ success: false, message: 'Food workspace items must be orders.' });
-    if (!['new', 'preparing', 'ready', 'completed', 'delayed', 'cancelled'].includes(status)) return res.status(400).json({ success: false, message: 'Invalid order status.' });
-    if (!Number.isFinite(Number(amount)) || Number(amount) < 0 || !Number.isFinite(Number(slaMinutes)) || Number(slaMinutes) < 0) return res.status(400).json({ success: false, message: 'Amount and SLA must be non-negative numbers.' });
+router.post('/items', requireWorkspacePermission('create', '*'), async (req, res) => {
     try {
-        const WorkspaceItem = getWorkspaceItemModel(req.tenantDb);
-        const item = await WorkspaceItem.create({ domain: 'food', type: 'order', name: String(title).trim(), status, amount: Number(amount), data: { slaMinutes: Number(slaMinutes), assignedTo: String(assignedTo).trim() }, createdBy: req.user.accountId || null });
-        return res.status(201).json({ success: true, item });
-    } catch (error) {
-        return res.status(400).json({ success: false, message: error.message || 'Could not create order.' });
-    }
-});
+        const Model = getModel(req);
+        const body = { ...(req.body || {}) };
+        const domain = String(req.tenant.domain || '').toLowerCase();
 
-router.patch('/items/:id', requireFoodAdmin, async (req, res, next) => {
-    if (String(req.tenant?.domain).toLowerCase() !== 'food') return next();
-    if (!['new', 'preparing', 'ready', 'completed', 'delayed', 'cancelled'].includes(req.body?.status)) return res.status(400).json({ success: false, message: 'Invalid order status.' });
-    try {
-        const WorkspaceItem = getWorkspaceItemModel(req.tenantDb);
-        const item = await WorkspaceItem.findOneAndUpdate({ _id: req.params.id, domain: 'food', type: 'order' }, { status: req.body.status }, { new: true, runValidators: true });
-        if (!item) return res.status(404).json({ success: false, message: 'Order not found.' });
-        return res.json({ success: true, item });
-    } catch (error) {
-        return res.status(400).json({ success: false, message: error.message || 'Could not update order.' });
-    }
-});
-
-// Cosmetics routes below retain their existing product behavior.
-router.use(checkCosmeticsTenant);
-
-// GET: Retrieve Cosmetics products
-router.get('/items', async (req, res) => {
-    try {
-        const CosmeticsProduct = getCosmeticsProductModel(req.tenantDb);
-
-        const products = await CosmeticsProduct.find().sort({
-            createdAt: -1,
-        });
-
-        res.status(200).json({
-            success: true,
-            count: products.length,
-            data: products,
-        });
-    } catch (error) {
-        console.error('Error retrieving Cosmetics products:', error.message);
-
-        res.status(500).json({
-            success: false,
-            message: 'Failed to retrieve Cosmetics products.',
-        });
-    }
-});
-
-// POST: Create a new Cosmetics product
-router.post('/items', async (req, res) => {
-    try {
-        const {
-            id,
-            name,
-            brandId,
-            categoryId,
-            description,
-            ingredients,
-            skinType,
-            hairType,
-            variants,
-        } = req.body;
-
-        if (!id || !name || !brandId || !categoryId) {
-            return res.status(400).json({
-                success: false,
-                message: 'Product ID, name, brand ID and category ID are required.',
-            });
+        if (domain === 'education') {
+            if (!['batch', 'faculty'].includes(body.itemType) || !String(body.name || '').trim()) {
+                return res.status(400).json({ success: false, message: 'Education itemType (batch or faculty) and name are required.' });
+            }
+            body.domain = 'education';
+        } else if (domain === 'food') {
+            if (!String(body.name || '').trim()) {
+                return res.status(400).json({ success: false, message: 'Food item name is required.' });
+            }
+            body.domain = 'food';
+        } else if (!body.id || !body.name || !body.brandId || !body.categoryId) {
+            return res.status(400).json({ success: false, message: 'Product ID, name, brand ID and category ID are required.' });
         }
 
-        const CosmeticsProduct = getCosmeticsProductModel(req.tenantDb);
-
-        const product = await CosmeticsProduct.create({
-            id,
-            name,
-            brandId,
-            categoryId,
-            description,
-            ingredients,
-            skinType,
-            hairType,
-            variants,
-        });
-
-        res.status(201).json({
-            success: true,
-            message: 'Cosmetics product created successfully.',
-            data: product,
-        });
+        const item = serialize(await Model.create(body));
+        return res.status(201).json({ success: true, message: 'Workspace item created successfully.', data: item, item });
     } catch (error) {
-        if (error.code === 11000) {
-            return res.status(409).json({
-                success: false,
-                message: 'A product with this ID already exists.',
-            });
-        }
+        if (error.code === 11000) return res.status(409).json({ success: false, message: 'An item with this identifier already exists.' });
+        if (error.name === 'ValidationError') return res.status(400).json({ success: false, message: error.message });
+        console.error(`[WorkspaceRoutes] POST failed: ${error.message}`);
+        return res.status(500).json({ success: false, message: 'Failed to create workspace item.' });
+    }
+});
 
-        if (error.name === 'ValidationError') {
-            return res.status(400).json({
-                success: false,
-                message: error.message,
-            });
-        }
+router.patch('/items/:id', requireWorkspacePermission('update', '*'), async (req, res) => {
+    try {
+        const Model = getModel(req);
+        const id = String(req.params.id || '');
+        const filter = mongoose.Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { id }] } : { id };
+        const item = await Model.findOneAndUpdate(filter, { $set: req.body || {} }, { new: true, runValidators: true }).lean();
+        if (!item) return res.status(404).json({ success: false, message: 'Workspace item not found.' });
+        const serialized = serialize(item);
+        return res.json({ success: true, data: serialized, item: serialized });
+    } catch (error) {
+        if (error.name === 'ValidationError' || error.name === 'CastError') return res.status(400).json({ success: false, message: 'Invalid workspace item update.' });
+        console.error(`[WorkspaceRoutes] PATCH failed: ${error.message}`);
+        return res.status(500).json({ success: false, message: 'Failed to update workspace item.' });
+    }
+});
 
-        console.error('Error creating Cosmetics product:', error.message);
-
-        res.status(500).json({
-            success: false,
-            message: 'Failed to create Cosmetics product.',
-        });
+router.delete('/items/:id', requireWorkspacePermission('delete', '*'), async (req, res) => {
+    try {
+        const Model = getModel(req);
+        const id = String(req.params.id || '');
+        const filter = mongoose.Types.ObjectId.isValid(id) ? { $or: [{ _id: id }, { id }] } : { id };
+        const result = await Model.deleteOne(filter);
+        if (!result.deletedCount) return res.status(404).json({ success: false, message: 'Workspace item not found.' });
+        return res.json({ success: true, message: 'Workspace item deleted successfully.' });
+    } catch (error) {
+        console.error(`[WorkspaceRoutes] DELETE failed: ${error.message}`);
+        return res.status(500).json({ success: false, message: 'Failed to delete workspace item.' });
     }
 });
 

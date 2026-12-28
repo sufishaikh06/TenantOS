@@ -5,7 +5,7 @@ import api, { getAuthToken, getStoredTenantSubdomain } from "../api.js";
 const ThemeContext = createContext(null);
 const MODE_KEY = "tenantos-theme";
 const DEFAULT_PRIMARY = "#223A5E";
-const DEFAULT_BRANDING = { primaryColor: DEFAULT_PRIMARY, logoUrl: "", brandName: "" };
+const DEFAULT_BRANDING = { primaryColor: DEFAULT_PRIMARY, secondaryColor: "#335484", accentColor: "#4A7AB5", backgroundColor: "#F3F8FD", textColor: "#16263E", logoUrl: "", brandName: "" };
 const DEFAULT_COLORS = { navy:DEFAULT_PRIMARY, deepBlue:"#355982", midBlue:"#4D79A8", skyBlue:"#6E9ECC", softBlue:"#9FC0E3", paleBlue:"#D0E1F2", iceWhite:"#F3F8FD", primary:DEFAULT_PRIMARY, primaryHover:"#355982", accent:"#4D79A8" };
 const DEFAULT_THEME = { fontFamily:"Arial, Helvetica, sans-serif", colors:DEFAULT_COLORS };
 const validHex = value => /^#[0-9a-f]{6}$/i.test(String(value || ""));
@@ -15,7 +15,6 @@ function getTenantBrandKey() {
   return subdomain ? `tenantos-branding:${subdomain.toLowerCase()}` : null;
 }
 function readActiveBranding() {
-  if (!getAuthToken()) return { ...DEFAULT_BRANDING };
   try {
     const key = getTenantBrandKey();
     const cached = key ? window.localStorage.getItem(key) : null;
@@ -51,6 +50,9 @@ export function ThemeProvider({ children }) {
   const { pathname } = useLocation();
   const [mode, setMode] = useState(() => { try { return localStorage.getItem(MODE_KEY) === "dark" ? "dark" : "light"; } catch { return "light"; } });
   const [branding, setBranding] = useState(readActiveBranding);
+  const [tenant, setTenant] = useState(null);
+  const [permissions, setPermissions] = useState([]);
+  const [role, setRole] = useState("");
 
   const syncBranding = useCallback(() => setBranding(readActiveBranding()), []);
   useEffect(() => {
@@ -67,22 +69,44 @@ export function ThemeProvider({ children }) {
       window.removeEventListener("storage", syncBranding);
     };
   }, [syncBranding]);
+  const refreshTenantConfig = useCallback(async () => {
+    const subdomain = getStoredTenantSubdomain();
+    if (!subdomain) return null;
+    const response = await api.get("/tenant/public-config", { headers: { "x-tenant-subdomain": subdomain } });
+    const nextTenant = response.data?.tenant || null;
+    setTenant(nextTenant);
+    if (nextTenant?.theme) setBranding((current) => ({ ...current, ...nextTenant.theme, brandName: nextTenant.name || nextTenant.theme.brandName || current.brandName }));
+    return nextTenant;
+  }, []);
+  const refreshPermissions = useCallback(async () => {
+    if (!getAuthToken()) return [];
+    const response = await api.get("/rbac/my-permissions");
+    setPermissions(response.data?.permissions || []); setRole(response.data?.role || ""); return response.data?.permissions || [];
+  }, []);
+  useEffect(() => { refreshTenantConfig().catch(() => {}); if (getAuthToken()) refreshPermissions().catch(() => {}); }, [refreshTenantConfig, refreshPermissions]);
+  const hasPermission = useCallback((subject, action, resource = "*") => permissions.some((rule) => (rule.subject === "*" || rule.subject === subject) && (rule.action === "*" || rule.action === "manage" || rule.action === action) && (rule.resource === "*" || rule.resource === resource)), [permissions]);
 
   const applySessionBranding = useCallback(async (next) => {
     if (!getAuthToken()) throw new Error("Please log in before changing workspace branding.");
     const safe = {
       primaryColor: validHex(next.primaryColor) ? next.primaryColor.toUpperCase() : DEFAULT_PRIMARY,
+      secondaryColor: validHex(next.secondaryColor) ? next.secondaryColor.toUpperCase() : DEFAULT_BRANDING.secondaryColor,
+      accentColor: validHex(next.accentColor) ? next.accentColor.toUpperCase() : DEFAULT_BRANDING.accentColor,
+      backgroundColor: validHex(next.backgroundColor) ? next.backgroundColor.toUpperCase() : DEFAULT_BRANDING.backgroundColor,
+      textColor: validHex(next.textColor) ? next.textColor.toUpperCase() : DEFAULT_BRANDING.textColor,
       logoUrl: next.logoUrl || "",
       brandName: next.brandName || "",
     };
     // Persist to the tenant's MasterDB record so branding is restored on later logins/devices.
-    const response = await api.patch("/tenant/branding", { theme: safe });
+    const payload = { theme: safe };
+    if (typeof next.name === "string") payload.name = next.name;
+    const response = await api.patch("/tenant/branding", payload);
     const saved = response.data?.tenant?.theme || safe;
     const normalized = { ...safe, ...saved };
     const key = getTenantBrandKey();
     if (key) window.localStorage.setItem(key, JSON.stringify(normalized));
     window.sessionStorage.setItem("tenantos-session-branding", JSON.stringify(normalized));
-    setBranding(normalized);
+    setBranding(normalized); setTenant((current) => current ? { ...current, name: response.data?.tenant?.name || current.name, theme: normalized } : current);
     return normalized;
   }, []);
 
@@ -99,7 +123,7 @@ export function ThemeProvider({ children }) {
   const active = Boolean(getAuthToken());
   const brand = useMemo(() => ({ brandName: active ? branding.brandName : "", logoUrl: active ? branding.logoUrl : "" }), [active, branding]);
   const theme = useMemo(() => ({ fontFamily:DEFAULT_THEME.fontFamily, colors:{ ...DEFAULT_COLORS, primary:branding.primaryColor, primaryHover:`color-mix(in srgb, ${branding.primaryColor} 82%, #000)`, accent:branding.primaryColor } }), [branding]);
-  const value = useMemo(() => ({ pathname, theme, brand, branding, mode, isDark:mode === "dark", toggleTheme, applySessionBranding, clearSessionBranding, isTenantResolved:true, isTenantConfigLoading:false }), [pathname,theme,brand,branding,mode,toggleTheme,applySessionBranding,clearSessionBranding]);
+  const value = useMemo(() => ({ pathname, theme, brand, branding, tenant, role, permissions, hasPermission, mode, isDark:mode === "dark", toggleTheme, applySessionBranding, clearSessionBranding, refreshTenantConfig, refreshPermissions, isTenantResolved:true, isTenantConfigLoading:false }), [pathname,theme,brand,branding,tenant,role,permissions,hasPermission,mode,toggleTheme,applySessionBranding,clearSessionBranding,refreshTenantConfig,refreshPermissions]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 export function useTheme() { const value = useContext(ThemeContext); if (!value) throw new Error("useTheme must be used inside ThemeProvider"); return value; }

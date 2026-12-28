@@ -7,7 +7,12 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "tenants:provision": "node scripts/provisionExistingTenants.js"
+    "tenants:provision": "node scripts/provisionExistingTenants.js",
+    "tenants:seed": "node scripts/seedTenants.js",
+    "roles:seed": "node scripts/seedRoles.js",
+    "workspace:seed": "node scripts/seedWorkspaceData.js",
+    "test:isolation": "node scripts/testIsolation.js",
+    "test:rbac": "node scripts/testRbac.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

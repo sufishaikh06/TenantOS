@@ -5,16 +5,15 @@ function Sidebar({
   companyName = 'Cosmetics Workspace',
   subdomain = '',
   logoUrl = '',
+  domain = 'cosmetics',
 }) {
   const menuItems = [
-    { label: 'Dashboard', path: '/dashboard/cosmetics', roles: ['Admin', 'Manager'] },
-    { label: 'Products', path: '/dashboard/cosmetics/products', roles: ['Admin', 'Manager'] },
-    { label: 'Inventory', path: '/dashboard/cosmetics/inventory', roles: ['Admin', 'Manager'] },
-    { label: 'Orders', path: '/dashboard/cosmetics/orders', roles: ['Admin', 'Manager'] },
-    { label: 'Customers', path: '/dashboard/cosmetics/customers', roles: ['Admin', 'Manager'] },
-    { label: 'Reports', path: '/dashboard/cosmetics/reports', roles: ['Admin', 'Manager'] },
-    { label: 'User Management', path: '/dashboard/cosmetics/users', roles: ['Admin'] },
-    { label: 'Branding Settings', path: '/dashboard/cosmetics/settings/branding', roles: ['Admin'] },
+    { label: 'Dashboard', path: `/dashboard/${domain}`, roles: ['Admin', 'Manager', 'Viewer'] },
+    { label: 'Products', path: `/dashboard/${domain}/products`, roles: ['Admin', 'Manager'] },
+    { label: 'Inventory', path: `/dashboard/${domain}/inventory`, roles: ['Admin', 'Manager'] },
+    { label: 'Reports', path: `/dashboard/${domain}/reports`, roles: ['Admin', 'Manager', 'Viewer'] },
+    { label: 'User Management', path: `/dashboard/${domain}/users`, roles: ['Admin'] },
+    { label: 'Branding Settings', path: '/settings/branding', roles: ['Admin'] },
   ];
 
   const visibleItems = menuItems.filter((item) =>

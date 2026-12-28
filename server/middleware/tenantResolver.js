@@ -21,7 +21,11 @@ const resolveTenant = async (req, res, next) => {
       hostSubdomain = hostParts[0];
     }
 
-    const subdomain = (headerSubdomain || hostSubdomain || '').toLowerCase().trim();
+    const normalizedHeader = String(headerSubdomain || '').toLowerCase().trim();
+    if (normalizedHeader && hostSubdomain && normalizedHeader !== hostSubdomain) {
+      return res.status(403).json({ success: false, message: 'Tenant header does not match the request host.' });
+    }
+    const subdomain = (normalizedHeader || hostSubdomain || '').toLowerCase().trim();
 
     if (!subdomain) {
       return res.status(400).json({
@@ -30,7 +34,10 @@ const resolveTenant = async (req, res, next) => {
       });
     }
 
-    const tenant = await Tenant.findOne({ subdomain, isActive: true }).lean();
+    const tenantQuery = Tenant.findOne({ subdomain, isActive: true });
+    const tenant = typeof tenantQuery.select === 'function'
+      ? await tenantQuery.select('+dbUri').lean()
+      : await tenantQuery.lean();
 
     if (!tenant) {
       return res.status(404).json({
@@ -81,7 +88,8 @@ const resolveTenant = async (req, res, next) => {
 
     const tenantDb = await getTenantConnection(tenant);
 
-    req.tenant = tenant;
+    const { dbUri, ...safeTenant } = tenant;
+    req.tenant = safeTenant;
     req.tenantDb = tenantDb;
     next();
   } catch (error) {
@@ -94,4 +102,3 @@ const resolveTenant = async (req, res, next) => {
 };
 
 module.exports = { resolveTenant };
-

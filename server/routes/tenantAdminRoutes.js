@@ -1,7 +1,8 @@
 const express = require('express');
 const Tenant = require('../models/master/Tenant');
 const { resolveTenant } = require('../middleware/tenantResolver');
-const { authMiddleware, requireAdmin } = require('../middleware/authMiddleware');
+const { authMiddleware } = require('../middleware/authMiddleware');
+const { requirePermission } = require('../middleware/rbacMiddleware');
 
 const router = express.Router();
 
@@ -20,7 +21,11 @@ const isValidLogoUrl = (value) => {
     if (trimmed === '') return true;
     if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
     // Small uploaded logos may be stored as data URLs in the tenant's MasterDB theme.
-    if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(trimmed)) return trimmed.length <= 1500000;
+    if (/^data:image\/(png|jpeg|webp);base64,/i.test(trimmed)) {
+        if (trimmed.length > 350000) return false;
+        const encoded = trimmed.split(',')[1] || '';
+        return Math.floor((encoded.length * 3) / 4) <= 256 * 1024;
+    }
 
     try {
         const parsed = new URL(trimmed);
@@ -35,12 +40,21 @@ const isValidLogoUrl = (value) => {
  * Updates the active tenant's white-label logo URL and theme color palette in MasterDB.
  * Requires a valid tenant-scoped JWT with an admin role.
  */
-router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (req, res) => {
+router.patch('/branding', resolveTenant, authMiddleware, requirePermission('branding', 'update', '*'), async (req, res) => {
     try {
         const body = req.body && typeof req.body === 'object' ? req.body : {};
         const themeInput = body.theme && typeof body.theme === 'object' ? body.theme : {};
         const updates = {};
         const invalidFields = [];
+
+        if (Object.prototype.hasOwnProperty.call(body, 'name')) {
+            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            if (name.length < 2 || name.length > 80) {
+                invalidFields.push('name (must be 2-80 characters)');
+            } else {
+                updates.name = name;
+            }
+        }
 
         const hasBrandName = Object.prototype.hasOwnProperty.call(body, 'brandName') || Object.prototype.hasOwnProperty.call(themeInput, 'brandName');
         if (hasBrandName) {
@@ -59,7 +73,7 @@ router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (re
                 : body.logoUrl;
 
             if (!isValidLogoUrl(rawLogo)) {
-                invalidFields.push('logoUrl (must be empty, a relative path, or an http/https URL)');
+                invalidFields.push('logoUrl (must be empty, a safe relative path, an http/https URL, or a PNG/JPEG/WebP data URL no larger than 256 KB)');
             } else {
                 updates['theme.logoUrl'] = rawLogo.trim();
             }
@@ -95,7 +109,7 @@ router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (re
             return res.status(400).json({
                 success: false,
                 message:
-                    'Provide at least one branding field to update (logoUrl, primaryColor, secondaryColor, accentColor, backgroundColor, or textColor).',
+                    'Provide at least one branding field to update (name, logoUrl, primaryColor, secondaryColor, accentColor, backgroundColor, or textColor).',
             });
         }
 

@@ -21,7 +21,7 @@ function Navbar({
 
         <div>
           <h1 className="text-xl font-bold text-[var(--color-navy)]">
-            TenantOS
+            {companyName || 'TenantOS'}
           </h1>
 
           <p className="text-sm text-[var(--color-deep-blue)]">
