@@ -14,7 +14,7 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
-const ROLES = ['admin', 'manager'];
+const ROLES = ['admin', 'manager', 'viewer'];
 const STATUSES = ['active', 'inactive'];
 
 const userSchema = new mongoose.Schema(
@@ -45,17 +45,22 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
+    // admin: full access, manager: outlet operations, viewer: read-only.
+    // Values are stored in lowercase, so "Viewer" is saved as "viewer".
     role: {
       type: String,
+      lowercase: true,
+      trim: true,
       enum: {
         values: ROLES,
-        message: 'Role must be admin or manager',
+        message: 'Role must be admin, manager or viewer',
       },
       default: 'manager',
     },
 
     // Admins have no outlet (null = access to all outlets).
     // Managers must be assigned to one outlet, for example "OUT01".
+    // Viewers do not need an outlet.
     outletId: {
       type: String,
       default: null,
