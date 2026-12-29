@@ -159,6 +159,16 @@ export function getStoredBusinessDomain() {
   return readStoredValue(DOMAIN_KEY);
 }
 
+export function getStoredUser() {
+  const raw = readStoredValue(USER_KEY);
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+export function getActiveTenant() {
+  const raw = readStoredValue(TENANT_KEY);
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
 export function storeSelectedBusinessDomain(domain) {
   if (typeof window === "undefined") return;
   const normalized = String(domain || "").toLowerCase();

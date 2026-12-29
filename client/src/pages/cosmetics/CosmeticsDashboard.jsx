@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Navbar from '../../components/Navbar';
 import Sidebar from '../../components/Sidebar';
+import api, { getActiveTenant, getStoredUser } from '../../api.js';
 
 const initialForm = {
   id: '',
@@ -15,37 +16,26 @@ const initialForm = {
   sellingPrice: '',
 };
 
-function CosmeticsDashboard({ role = 'Manager' }) {
+function CosmeticsDashboard() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tenant, setTenant] = useState(null);
+  const [tenant, setTenant] = useState(() => getActiveTenant());
+  const user = getStoredUser() || {};
 
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
   const [formMessage, setFormMessage] = useState('');
   const [formError, setFormError] = useState('');
 
-  const tenantHeaders = {
-    'x-tenant-subdomain': import.meta.env.VITE_TENANT_SUBDOMAIN,
-  };
+  const role = user.role || 'Viewer';
 
   // Fetch tenant configuration
   useEffect(() => {
     const fetchTenant = async () => {
       try {
-        const response = await fetch(
-          'http://localhost:5000/api/tenant/public-config',
-          { headers: tenantHeaders }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(result.message || 'Failed to fetch tenant details.');
-        }
-
-        setTenant(result.tenant);
+        const response = await api.get('/tenant/public-config');
+        setTenant(response.data.tenant);
       } catch (err) {
         console.error('Tenant configuration error:', err.message);
       }
@@ -58,18 +48,8 @@ function CosmeticsDashboard({ role = 'Manager' }) {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await fetch(
-          'http://localhost:5000/api/workspace/items',
-          { headers: tenantHeaders }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(result.message || 'Failed to fetch products.');
-        }
-
-        setProducts(Array.isArray(result.data) ? result.data : []);
+        const response = await api.get('/workspace/items');
+        setProducts(Array.isArray(response.data?.data) ? response.data.data : response.data?.items || []);
       } catch (err) {
         setError(err.message || 'Unable to connect to the server.');
       } finally {
@@ -120,26 +100,10 @@ function CosmeticsDashboard({ role = 'Manager' }) {
         ],
       };
 
-      const response = await fetch(
-        'http://localhost:5000/api/workspace/items',
-        {
-          method: 'POST',
-          headers: {
-            ...tenantHeaders,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(productData),
-        }
-      );
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to create product.');
-      }
+      const response = await api.post('/workspace/items', productData);
 
       // Update dashboard without refreshing the page
-      setProducts((previous) => [result.data, ...previous]);
+      setProducts((previous) => [response.data.data, ...previous]);
 
       setForm(initialForm);
 
@@ -232,6 +196,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
       <div className="flex">
 
         <Sidebar
+          domain="cosmetics"
           role={role}
           companyName={companyName}
           subdomain={subdomain}
@@ -418,13 +383,13 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                 />
               </div>
 
-              <button
+              {['Admin', 'Manager'].includes(role) && <button
                 type="submit"
                 disabled={submitting}
                 className="mt-6 rounded-lg bg-[var(--color-navy)] px-6 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
               >
                 {submitting ? 'Saving Product...' : 'Add Product'}
-              </button>
+              </button>}
 
             </form>
           </section>

@@ -9,6 +9,8 @@ const {
     ACTIONS,
     SYSTEM_ROLES,
     validatePermissionRules,
+    hasPermission,
+    ROLE_ALIASES,
 } = require('../utils/permissionCatalog');
 
 const router = express.Router();
@@ -108,6 +110,10 @@ router.post(
                 });
             }
 
+            if (SYSTEM_ROLES[slug] || ROLE_ALIASES[slug]) {
+                return res.status(409).json({ success: false, message: 'System role slugs are reserved. Modify the system role via PATCH /api/rbac/roles/:roleId.' });
+            }
+
             const validation = validatePermissionRules(body.permissions || []);
             if (!validation.valid) {
                 return res.status(400).json({
@@ -123,7 +129,7 @@ router.post(
                 slug,
                 description,
                 permissions: validation.normalized,
-                isSystem: Boolean(SYSTEM_ROLES[slug]),
+                isSystem: false,
                 isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
             });
 
@@ -201,6 +207,9 @@ router.patch(
                         message: 'Invalid permission rules.',
                         errors: validation.errors,
                     });
+                }
+                if (existingRole.isSystem && existingRole.slug === 'admin' && !hasPermission(validation.normalized, 'roles', 'manage', '*')) {
+                    return res.status(400).json({ success: false, message: 'The system Admin role must retain roles:manage:* to prevent administrator lockout.' });
                 }
                 existingRole.permissions = validation.normalized;
             }
