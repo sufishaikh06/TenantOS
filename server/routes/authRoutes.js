@@ -84,6 +84,55 @@ function publicUser(account) {
   };
 }
 
+/**
+ * Resolve the active workspace for an account.
+ *
+ * Older account documents may predate the tenantId field even though they
+ * already contain a verified subdomain/domain relationship. In that case,
+ * recover the tenant only by the account's exact subdomain + business domain,
+ * then persist the missing tenantId. Never fall back to subdomain alone.
+ */
+async function resolveAccountTenant(account) {
+  if (!account) return null;
+
+  const subdomain = String(account.subdomain || '').trim().toLowerCase();
+  const accountDomain = toDomainSlug(account.domain);
+
+  if (!subdomain || !accountDomain) return null;
+
+  let tenant = null;
+
+  if (account.tenantId) {
+    tenant = await Tenant.findOne({
+      _id: account.tenantId,
+      subdomain,
+      isActive: true,
+    }).select('+dbUri');
+
+    // A populated but stale tenantId must not silently attach the account
+    // to a different workspace.
+    if (!tenant) return null;
+  } else {
+    tenant = await Tenant.findOne({
+      subdomain,
+      isActive: true,
+    }).select('+dbUri');
+
+    if (!tenant || toDomainSlug(tenant.domain) !== accountDomain) {
+      return null;
+    }
+
+    account.tenantId = tenant._id;
+    await account.save();
+    console.info(
+      `[Auth:TenantLink] Repaired missing tenantId for ${account.email} -> ${subdomain}`
+    );
+  }
+
+  if (toDomainSlug(tenant.domain) !== accountDomain) return null;
+  return tenant;
+}
+
 function signAccount(account, tenant) {
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET is not configured.');
@@ -230,16 +279,12 @@ router.post('/verify-demo-otp', async (req, res) => {
       });
     }
 
-    const tenant = await Tenant.findOne({
-      _id: account.tenantId,
-      subdomain: account.subdomain,
-      isActive: true,
-    }).select('+dbUri');
+    const tenant = await resolveAccountTenant(account);
 
     if (!tenant) {
       return res.status(400).json({
         success: false,
-        message: 'Registration is not linked to an active organization workspace.',
+        message: 'Registration is not linked to an active organization workspace. Please contact your workspace administrator.',
       });
     }
 
@@ -314,16 +359,12 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const tenant = await Tenant.findOne({
-      _id: account.tenantId,
-      subdomain: account.subdomain,
-      isActive: true,
-    }).select('+dbUri');
+    const tenant = await resolveAccountTenant(account);
 
     if (!tenant) {
       return res.status(400).json({
         success: false,
-        message: 'This account is not linked to an active organization workspace.',
+        message: 'This account is not linked to an active organization workspace. Check that its organization is active and its domain/subdomain match.',
       });
     }
 
