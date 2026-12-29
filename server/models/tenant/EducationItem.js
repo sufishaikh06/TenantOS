@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const educationItemSchema = new mongoose.Schema({
-  id: { type: String, trim: true, index: true },
+  id: { type: String, required: true, trim: true, unique: true, index: true },
   itemType: { type: String, enum: ['batch', 'faculty'], required: true, index: true },
   name: { type: String, required: true, trim: true },
   examCategory: String, leadFaculty: String, schedule: String,

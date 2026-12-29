@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { isValidSubdomain } = require('../../utils/domainUtils');
 
 const tenantSchema = new mongoose.Schema(
   {
@@ -9,6 +10,8 @@ const tenantSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      maxlength: 50,
+      validate: { validator: isValidSubdomain, message: 'Subdomain must be a valid non-reserved DNS label.' },
     },
     domain: {
       type: String,

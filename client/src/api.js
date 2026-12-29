@@ -28,6 +28,42 @@ export function getTenantSubdomain(hostname) {
   return ignoredSubdomains.has(candidate) ? null : candidate;
 }
 
+export const getHostSubdomain = getTenantSubdomain;
+export const getActiveSubdomain = () => getTenantSubdomain() || getStoredTenantSubdomain();
+
+export function getBaseAppOrigin() {
+  if (typeof window === "undefined") return "";
+  const configured = String(import.meta.env.VITE_BASE_DOMAIN || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const hostname = window.location.hostname.toLowerCase();
+  const port = window.location.port ? `:${window.location.port}` : "";
+  const protocol = window.location.protocol || "http:";
+  if (hostname === "localhost" || hostname === "127.0.0.1") return `${protocol}//${hostname}${port}`;
+  if (hostname.endsWith(".localhost")) return `${protocol}//localhost${port}`;
+  const base = configured || hostname.split(".").slice(-2).join(".");
+  return `${protocol}//${base}`;
+}
+
+export function getTenantOrigin(subdomain) {
+  if (typeof window === "undefined" || !subdomain) return "";
+  const hostname = window.location.hostname.toLowerCase();
+  const port = window.location.port ? `:${window.location.port}` : "";
+  const protocol = hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1"
+    ? (window.location.protocol || "http:")
+    : "https:";
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname === "127.0.0.1") {
+    return `${protocol}//${String(subdomain).trim().toLowerCase()}.localhost${port}`;
+  }
+  const configured = String(import.meta.env.VITE_BASE_DOMAIN || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  const base = configured || hostname.split(".").slice(-2).join(".");
+  return `${protocol}//${String(subdomain).trim().toLowerCase()}.${base}`;
+}
+export const formatSubdomainDisplay = (subdomain) => {
+  if (!subdomain) return '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+  const base = import.meta.env.VITE_BASE_DOMAIN || 'tenantos.com';
+  return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' ? `${subdomain}.localhost` : `${subdomain}.${base}`;
+};
+
 // Read the tenant returned by login so local localhost development can load its branding.
 export function getStoredTenantSubdomain() {
   if (typeof window === "undefined") return null;
@@ -101,19 +137,31 @@ export function getAuthToken() {
   return readStoredValue(TOKEN_KEY);
 }
 
+export const getStoredToken = getAuthToken;
+export const setStoredToken = (token, remember = false) => {
+  if (typeof window === 'undefined') return;
+  clearAuthSession();
+  (remember ? window.localStorage : window.sessionStorage).setItem(TOKEN_KEY, token);
+};
+
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
   [window.localStorage, window.sessionStorage].forEach((storage) => {
-    [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY, ACTIVE_TENANT_KEY].forEach((key) => storage.removeItem(key));
-    storage.removeItem("tenantos-session-branding");
+    const keys = Object.keys(storage);
+    [TOKEN_KEY, USER_KEY, TENANT_KEY, DOMAIN_KEY, ACTIVE_TENANT_KEY, "tenantos-session-branding", "tenantos-permissions", "tenantos-role"].forEach((key) => storage.removeItem(key));
+    keys.filter((key) => /tenantos-(logo|permission|role|subdomain|tenant|user|token|business-domain)/i.test(key) && !/^tenantos-branding:/i.test(key) && key !== "tenantos-theme").forEach((key) => storage.removeItem(key));
   });
   if (typeof window !== "undefined") window.dispatchEvent(new Event("tenantos:branding-reset"));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("tenantos:auth-cleared"));
 }
 
 // Shared logout cleanup: remove both persistent and tab-scoped auth state.
 export function logoutTenantSession(redirectTo = "/select-domain") {
   clearAuthSession();
-  if (typeof window !== "undefined" && redirectTo) window.location.assign(redirectTo);
+  if (typeof window !== "undefined" && redirectTo) {
+    const target = getHostSubdomain() ? `${getBaseAppOrigin()}${redirectTo.startsWith("/") ? redirectTo : `/${redirectTo}`}` : redirectTo;
+    window.location.assign(target);
+  }
 }
 
 // Never reuse a token from a different tenant subdomain.
@@ -136,6 +184,8 @@ export function syncTenantSessionWithHost() {
 export function getStoredBusinessDomain() {
   return readStoredValue(DOMAIN_KEY);
 }
+
+export const clearAuthStorage = clearAuthSession;
 
 export function getStoredUser() {
   const raw = readStoredValue(USER_KEY);
@@ -167,6 +217,8 @@ api.interceptors.request.use((config) => {
   // Clear stale tenant credentials before any request can send them to another host.
   syncTenantSessionWithHost();
   config.headers = config.headers || {};
+  const skipAuth = config.skipAuth === true;
+  delete config.skipAuth;
   const requestUrl = String(config.url || "");
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/i.test(requestUrl);
 
@@ -176,15 +228,17 @@ api.interceptors.request.use((config) => {
   // deleting it (Branding Settings and ThemeContext pass this header directly).
   if (isLoginRequest) {
     delete config.headers["X-Tenant-Subdomain"];
+    delete config.headers["x-tenant-subdomain"];
   } else {
-    const tenant = getTenantSubdomain() || getStoredTenantSubdomain();
     const explicitTenant = config.headers["X-Tenant-Subdomain"] || config.headers["x-tenant-subdomain"];
-    const resolvedTenant = tenant || explicitTenant;
+    delete config.headers["x-tenant-subdomain"];
+    const resolvedTenant = explicitTenant || getTenantSubdomain() || getStoredTenantSubdomain();
     if (resolvedTenant) config.headers["X-Tenant-Subdomain"] = String(resolvedTenant).trim().toLowerCase();
   }
 
-  if (isLoginRequest) {
+  if (isLoginRequest || skipAuth) {
     delete config.headers.Authorization;
+    delete config.headers.authorization;
   } else {
     const token = getAuthToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;

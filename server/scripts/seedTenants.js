@@ -26,11 +26,11 @@ const SEED_TENANTS = [
         dbName: 'tenant_pw',
         theme: {
             primaryColor: '#1E3A8A',
-            secondaryColor: '#3B82F6',
-            accentColor: '#60A5FA',
+            secondaryColor: '#2563EB',
+            accentColor: '#3B82F6',
             backgroundColor: '#EFF6FF',
             textColor: '#0F172A',
-            logoUrl: '',
+             logoUrl: '/logos/pw.svg',
         },
         isActive: true,
     },
@@ -40,12 +40,12 @@ const SEED_TENANTS = [
         domain: 'Education',
         dbName: 'tenant_unacademy',
         theme: {
-            primaryColor: '#047857',
-            secondaryColor: '#10B981',
-            accentColor: '#34D399',
-            backgroundColor: '#ECFDF5',
-            textColor: '#064E3B',
-            logoUrl: '',
+            primaryColor: '#0F766E',
+            secondaryColor: '#0D9488',
+            accentColor: '#14B8A6',
+            backgroundColor: '#F0FDFA',
+            textColor: '#134E4A',
+             logoUrl: '/logos/unacademy.svg',
         },
         isActive: true,
     },
@@ -56,11 +56,11 @@ const SEED_TENANTS = [
         dbName: 'tenant_swiggy',
         theme: {
             primaryColor: '#C2410C',
-            secondaryColor: '#F97316',
-            accentColor: '#FB923C',
+            secondaryColor: '#EA580C',
+            accentColor: '#F97316',
             backgroundColor: '#FFF7ED',
             textColor: '#431407',
-            logoUrl: '',
+             logoUrl: '/logos/swiggy.svg',
         },
         isActive: true,
     },
@@ -75,7 +75,37 @@ const SEED_TENANTS = [
             accentColor: '#F472B6',
             backgroundColor: '#FDF2F8',
             textColor: '#500724',
-            logoUrl: '',
+             logoUrl: '/logos/nykaa.svg',
+        },
+        isActive: true,
+    },
+    {
+        name: 'Zomato',
+        subdomain: 'zomato',
+        domain: 'Food',
+        dbName: 'tenant_zomato',
+        theme: {
+            primaryColor: '#DC2626',
+            secondaryColor: '#EF4444',
+            accentColor: '#F87171',
+            backgroundColor: '#FEF2F2',
+            textColor: '#450A0A',
+            logoUrl: '/logos/zomato.svg',
+        },
+        isActive: true,
+    },
+    {
+        name: 'SUGAR Cosmetics',
+        subdomain: 'sugar',
+        domain: 'Cosmetics',
+        dbName: 'tenant_sugar',
+        theme: {
+            primaryColor: '#6D28D9',
+            secondaryColor: '#7C3AED',
+            accentColor: '#8B5CF6',
+            backgroundColor: '#F5F3FF',
+            textColor: '#2E1065',
+            logoUrl: '/logos/sugar.svg',
         },
         isActive: true,
     },
@@ -101,7 +131,7 @@ const seedTenants = async () => {
 
             const savedTenant = await Tenant.findOneAndUpdate(
                 { subdomain: tenantPayload.subdomain },
-                { $set: tenantPayload },
+                { $set: { name: tenantPayload.name, subdomain: tenantPayload.subdomain, domain: tenantPayload.domain, dbUri: tenantPayload.dbUri, isActive: tenantPayload.isActive }, $setOnInsert: { theme: tenantPayload.theme } },
                 {
                     upsert: true,
                     returnDocument: 'after',
@@ -110,10 +140,13 @@ const seedTenants = async () => {
                 }
             );
 
-            console.log(
-                `Seeded tenant: ${savedTenant.name} (${savedTenant.subdomain}) -> ${dbName}`
-            );
+            console.log(`Seeded tenant: ${savedTenant.name} (${savedTenant.subdomain})`);
         }
+
+        await Tenant.updateMany(
+        { subdomain: { $in: ['nykaa-sufi', 'zomato-sufi', 'physics-wallah-sufi', 'lakme'] } },
+            { $set: { isActive: false } },
+        );
 
         console.log(`Completed seeding ${SEED_TENANTS.length} tenants into MasterDB.`);
     } catch (error) {
@@ -124,4 +157,5 @@ const seedTenants = async () => {
     }
 };
 
-seedTenants();
+if (require.main === module) seedTenants();
+module.exports = seedTenants;

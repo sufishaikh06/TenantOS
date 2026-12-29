@@ -1,13 +1,13 @@
 import BrandLogo from "../../components/BrandLogo.jsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import "./DomainSelectionPage.css";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
-import { clearAuthSession, getAuthToken, storeSelectedBusinessDomain } from "../../api.js";
+import { clearAuthSession, getAuthToken, getBaseAppOrigin, getHostSubdomain, storeSelectedBusinessDomain } from "../../api.js";
 
 const domains = [
   { id: "food", name: "Food", description: "Restaurants, cafes and food delivery", image: "/domain-images/food.webp", alt: "Food domain restaurant illustration" },
-  { id: "cosmetics", name: "Cosmetic", description: "Beauty, skincare and personal care", image: "/domain-images/cosmetic.webp", alt: "Cosmetic domain skincare illustration" },
+  { id: "cosmetics", name: "Cosmetics", description: "Beauty, skincare and personal care", image: "/domain-images/cosmetic.webp", alt: "Cosmetics domain skincare illustration" },
   { id: "education", name: "Education", description: "Schools, institutes and e-learning", image: "/domain-images/education.webp", alt: "Education domain graduation illustration" },
 ];
 
@@ -16,12 +16,16 @@ export default function DomainSelectionPage() {
   const navigate = useNavigate();
   const selected = domains.find((item) => item.id === selectedDomain);
 
+  useEffect(() => {
+    if (getHostSubdomain()) window.location.replace(`${getBaseAppOrigin()}${window.location.pathname}${window.location.search}`);
+  }, []);
+
   return (
     <main className="domain-page">
       <header className="domain-header">
-        <Link to="/" className="domain-brand"><BrandLogo  alt="TenantOS"  /></Link>
+         <a href={`${getBaseAppOrigin()}/`} className="domain-brand"><BrandLogo  alt="TenantOS"  /><span>TenantOS</span></a>
         <div className="domain-header-actions">
-          <span className="domain-header-label">TENANTOS WORKSPACE SETUP</span>
+           <span className="domain-header-label">TENANTOS WORKSPACE SETUP</span><div className="domain-top-links"><Link to="/login/education">Log In</Link><Link to="/signup">Sign Up</Link></div>
           <div className="domain-header-controls">
             {getAuthToken() && (
               <button

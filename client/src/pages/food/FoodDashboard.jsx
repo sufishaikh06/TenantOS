@@ -9,6 +9,12 @@ export default function FoodDashboard() {
   const tenant = getActiveTenant() || {};
   const user = getStoredUser() || {};
   const role = user.role || "Viewer";
+  const cards = [
+    { label: "Workspace items", value: items.length, detail: "Tenant-isolated records" },
+    { label: "Live outlets", value: items.filter((item) => String(item.status || "").toLowerCase() === "live").length, detail: "Currently operating" },
+    { label: "Orders", value: items.reduce((total, item) => total + Number(item.orderVolume || 0), 0), detail: "Seeded order volume" },
+    { label: "Avg. SLA", value: items.length ? `${Math.round(items.reduce((total, item) => total + Number(item.slaMinutes || 0), 0) / items.length)}m` : "0m", detail: "Across workspace records" },
+  ];
 
   useEffect(() => {
     api.get("/workspace/items")
@@ -25,6 +31,9 @@ export default function FoodDashboard() {
           <h1 className="text-3xl font-bold text-[var(--color-navy)]">Food Dashboard</h1>
           <p className="mt-2 text-[var(--color-deep-blue)]">Manage food workspace operations.</p>
           {error && <p className="mt-6 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
+          <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {cards.map((card) => <article key={card.label} className="rounded-xl border border-[var(--color-pale-blue)] bg-white p-5 shadow-sm dark:bg-[#172A43]"><p className="text-sm font-semibold text-[var(--color-deep-blue)]">{card.label}</p><p className="mt-3 text-3xl font-extrabold text-[var(--color-navy)] dark:text-white">{Number.isNaN(Number(card.value)) ? 0 : card.value}</p><p className="mt-2 text-xs text-[var(--color-mid-blue)]">{card.detail}</p></article>)}
+          </section>
           <section className="mt-8 rounded-xl border border-[var(--color-pale-blue)] bg-white p-6 shadow-sm">
             <h2 className="text-xl font-bold text-[var(--color-navy)]">Workspace items</h2>
             {items.length === 0 && !error ? <p className="mt-4 text-gray-500">No food workspace items yet.</p> : (

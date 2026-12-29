@@ -40,8 +40,10 @@ async function provisionExistingTenants() {
   }
 }
 
-provisionExistingTenants().catch(async (error) => {
+if (require.main === module) provisionExistingTenants().catch(async (error) => {
   console.error(`Tenant provisioning failed: ${error.message}`);
   process.exitCode = 1;
   await mongoose.disconnect().catch(() => {});
 });
+
+module.exports = provisionExistingTenants;

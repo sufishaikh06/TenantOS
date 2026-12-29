@@ -2,9 +2,31 @@ const express = require('express');
 const Tenant = require('../models/master/Tenant');
 const { resolveTenant } = require('../middleware/tenantResolver');
 const { authMiddleware } = require('../middleware/authMiddleware');
-const { requirePermission } = require('../middleware/rbacMiddleware');
+const { requireAdmin } = require('../middleware/authMiddleware');
+const { normalizeDomain, sanitizeTenantForClient } = require('../utils/domainUtils');
 
 const router = express.Router();
+
+// Public discovery is intentionally independent of tenant resolution: users need
+// to choose a workspace before a tenant subdomain exists in the request.
+router.get('/public-list', async (req, res) => {
+    try {
+        const requestedDomain = String(req.query.domain || '').trim();
+        const canonicalDomain = requestedDomain ? normalizeDomain(requestedDomain) : null;
+        if (requestedDomain && !canonicalDomain) {
+            return res.status(400).json({ success: false, message: 'Domain must be food, cosmetics, or education.' });
+        }
+
+        const filter = { isActive: true };
+        if (canonicalDomain) filter.domain = canonicalDomain;
+        const tenants = await Tenant.find(filter).sort({ domain: 1, name: 1 }).lean();
+
+        return res.json({ success: true, count: tenants.length, tenants: tenants.map(sanitizeTenantForClient) });
+    } catch (error) {
+        console.error(`[TenantAdminRoutes] Public tenant listing failed: ${error.message}`);
+        return res.status(500).json({ success: false, message: 'Unable to load public tenant workspaces.' });
+    }
+});
 
 const HEX_COLOR_REGEX = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
 const THEME_COLOR_FIELDS = [
@@ -19,7 +41,7 @@ const isValidLogoUrl = (value) => {
     if (typeof value !== 'string') return false;
     const trimmed = value.trim();
     if (trimmed === '') return true;
-    if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+    if (trimmed.startsWith('/')) return !trimmed.startsWith('//') && !trimmed.includes('..');
     // Small uploaded logos may be stored as data URLs in the tenant's MasterDB theme.
     if (/^data:image\/(png|jpeg|webp);base64,/i.test(trimmed)) {
         if (trimmed.length > 350000) return false;
@@ -40,7 +62,7 @@ const isValidLogoUrl = (value) => {
  * Updates the active tenant's white-label logo URL and theme color palette in MasterDB.
  * Requires a valid tenant-scoped JWT with an admin role.
  */
-router.patch('/branding', resolveTenant, authMiddleware, requirePermission('branding', 'update', '*'), async (req, res) => {
+router.patch('/branding', resolveTenant, authMiddleware, requireAdmin, async (req, res) => {
     try {
         const body = req.body && typeof req.body === 'object' ? req.body : {};
         const themeInput = body.theme && typeof body.theme === 'object' ? body.theme : {};
@@ -116,7 +138,7 @@ router.patch('/branding', resolveTenant, authMiddleware, requirePermission('bran
         const updatedTenant = await Tenant.findByIdAndUpdate(
             req.tenant._id,
             { $set: updates },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).lean();
 
         if (!updatedTenant) {
@@ -129,12 +151,7 @@ router.patch('/branding', resolveTenant, authMiddleware, requirePermission('bran
         return res.status(200).json({
             success: true,
             message: 'Tenant branding updated successfully.',
-            tenant: {
-                name: updatedTenant.name,
-                subdomain: updatedTenant.subdomain,
-                domain: updatedTenant.domain,
-                theme: updatedTenant.theme,
-            },
+            tenant: sanitizeTenantForClient(updatedTenant),
         });
     } catch (error) {
         console.error(`[TenantAdminRoutes] Branding update failed: ${error.message}`);
