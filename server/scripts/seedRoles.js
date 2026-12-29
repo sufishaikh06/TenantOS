@@ -10,7 +10,7 @@ const { SYSTEM_ROLES } = require('../utils/permissionCatalog');
 async function seedRoles() {
   await connectMasterDB();
   try {
-    const tenants = await Tenant.find({ subdomain: { $in: ['pw', 'unacademy', 'swiggy', 'nykaa'] } }).select('_id subdomain');
+    const tenants = await Tenant.find({ isActive: true }).select('_id subdomain');
     let created = 0;
     for (const tenant of tenants) {
       for (const definition of Object.values(SYSTEM_ROLES)) {
@@ -28,4 +28,5 @@ async function seedRoles() {
   }
 }
 
-seedRoles().catch((error) => { console.error(`Role seeding failed: ${error.message}`); process.exitCode = 1; });
+if (require.main === module) seedRoles().catch((error) => { console.error(`Role seeding failed: ${error.message}`); process.exitCode = 1; });
+module.exports = seedRoles;

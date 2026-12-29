@@ -58,6 +58,7 @@ const workspaceItemSchema = new mongoose.Schema(
       index: true,
     },
 
+    id: { type: String, required: true, trim: true },
     name: {
       type: String,
       required: [true, 'Name is required'],
@@ -151,6 +152,7 @@ workspaceItemSchema.pre('validate', function () {
 });
 
 // Fast lookups for the usual list screens.
+workspaceItemSchema.index({ id: 1 }, { unique: true });
 workspaceItemSchema.index({ domain: 1, type: 1, outletId: 1 });
 
 // Build (or reuse) the WorkspaceItem model on a specific tenant connection.

@@ -2,68 +2,157 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
 const Account = require('../models/master/Account');
 const Tenant = require('../models/master/Tenant');
 const Role = require('../models/master/Role');
 
-const { provisionTenantForAccount } = require('../utils/tenantProvisioning');
-const { normalizeDomain, toDomainSlug, slugifySubdomain } = require('../utils/domainUtils');
-const { resolveTenant } = require('../middleware/tenantResolver');
+const {
+  normalizeDomain,
+  toDomainSlug,
+  isValidSubdomain,
+  sanitizeTenantForClient,
+} = require('../utils/domainUtils');
+
+const {
+  resolveTenant,
+  resolveTenantRegistry,
+} = require('../middleware/tenantResolver');
+
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { requirePermission } = require('../middleware/rbacMiddleware');
 const { SYSTEM_ROLES } = require('../utils/permissionCatalog');
 
 const router = express.Router();
 
-const allowedDomains = ['food', 'cosmetics', 'education'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const handoffStore = new Map();
+const HANDOFF_TTL_MS = 60 * 1000;
 
-function makeSubdomain(companyName) {
-  return slugifySubdomain(companyName);
+function cleanupHandoffs() {
+  const now = Date.now();
+
+  for (const [code, entry] of handoffStore) {
+    if (entry.expiresAt <= now) {
+      handoffStore.delete(code);
+    }
+  }
+}
+
+const handoffCleanupTimer = setInterval(cleanupHandoffs, 15000);
+
+if (typeof handoffCleanupTimer.unref === 'function') {
+  handoffCleanupTimer.unref();
+}
+
+function createHandoff(account, tenant, remember) {
+  cleanupHandoffs();
+
+  const code = crypto.randomBytes(32).toString('hex');
+
+  handoffStore.set(code, {
+    accountId: String(account._id),
+    tenantId: String(tenant._id),
+    subdomain: String(tenant.subdomain).toLowerCase(),
+    domain: toDomainSlug(tenant.domain),
+    role: account.role || 'admin',
+    remember: remember === true,
+    expiresAt: Date.now() + HANDOFF_TTL_MS,
+  });
+
+  return code;
 }
 
 function publicTenant(tenant) {
-  return {
-    id: String(tenant._id),
-    name: tenant.name,
-    subdomain: tenant.subdomain,
-    domain: tenant.domain,
-    theme: tenant.theme,
-  };
+  return sanitizeTenantForClient(tenant);
 }
 
 function publicUser(account) {
   return {
     id: String(account._id),
+    userId: String(account._id),
+    accountId: String(account._id),
     email: account.email,
-    name: account.companyName,
+    name: account.name || account.companyName || '',
     role: account.role || 'admin',
+    tenantId: account.tenantId
+      ? String(account.tenantId)
+      : undefined,
+    subdomain: account.subdomain,
+    domain: toDomainSlug(account.domain),
   };
 }
 
-// Step 1: Save company registration details in the master database.
+function signAccount(account, tenant) {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not configured.');
+  }
+
+  return jwt.sign(
+    {
+      userId: String(account._id),
+      accountId: String(account._id),
+      email: account.email,
+      name: account.name || account.companyName || '',
+      role: account.role || 'admin',
+      tenantId: String(tenant._id),
+      subdomain: tenant.subdomain,
+      domain: toDomainSlug(tenant.domain),
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '8h' }
+  );
+}
+
+// REGISTER: Join an existing active organization.
 router.post('/register', async (req, res) => {
   try {
-    const companyName = String(req.body.companyName || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
-    const domain = toDomainSlug(req.body.domain);
     const password = String(req.body.password || '');
 
+    const domain = normalizeDomain(req.body.domain);
+
+    const subdomain = String(
+      req.body.subdomain ||
+      req.headers['x-tenant-subdomain'] ||
+      ''
+    ).trim().toLowerCase();
+
     if (
-      !companyName ||
-      companyName.length > 120 ||
       !emailPattern.test(email) ||
-      !allowedDomains.includes(domain) ||
-      password.length < 8
+      password.length < 8 ||
+      !domain ||
+      !isValidSubdomain(subdomain)
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Enter valid company details, domain, email and a password of at least 8 characters.',
+        message: 'Enter a valid email, organization, domain and a password of at least 8 characters.',
       });
     }
 
-    const existing = await Account.findOne({ email });
+    const tenant = await Tenant.findOne({
+      subdomain,
+      domain,
+      isActive: true,
+    }).select('+dbUri');
+
+    if (!tenant) {
+      const sameSubdomain = await Tenant.findOne({
+        subdomain,
+        isActive: true,
+      });
+
+      return res.status(sameSubdomain ? 400 : 404).json({
+        success: false,
+        message: sameSubdomain
+          ? 'The selected organization does not belong to this domain.'
+          : 'That organization is not available.',
+      });
+    }
+
+    const existing = await Account.findOne({ email })
+      .select('+passwordHash');
 
     if (existing?.isEmailVerified) {
       return res.status(409).json({
@@ -72,27 +161,22 @@ router.post('/register', async (req, res) => {
       });
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
-    const base = makeSubdomain(companyName);
-    const emailSuffix =
-      email.split('@')[0].replace(/[^a-z0-9]/g, '').slice(0, 8) || 'team';
+    const account = existing || new Account({ email });
 
-    const subdomain = existing?.subdomain || `${base}-${emailSuffix}`;
+    account.email = email;
+    account.name = String(
+      req.body.name || tenant.name || ''
+    ).trim();
 
-    const account =
-      existing ||
-      new Account({ companyName, email, domain, passwordHash, subdomain });
-
-    account.companyName = companyName;
-    account.domain = domain;
-    account.passwordHash = passwordHash;
+    account.companyName = tenant.name;
+    account.domain = toDomainSlug(domain);
+    account.passwordHash = await bcrypt.hash(password, 12);
+    account.tenantId = tenant._id;
+    account.subdomain = tenant.subdomain;
     account.isEmailVerified = false;
     account.registrationStatus = 'pending';
     account.role = account.role || 'admin';
 
-    const tenant = await provisionTenantForAccount(account);
-
-    account.tenantId = tenant._id;
     await account.save();
 
     return res.status(201).json({
@@ -113,18 +197,9 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// Step 2: DEMO ONLY. Any six numeric digits are accepted; no email is sent.
+// VERIFY DEMO OTP.
 router.post('/verify-demo-otp', async (req, res) => {
   try {
-    const secret = process.env.JWT_SECRET;
-
-    if (!secret) {
-      return res.status(500).json({
-        success: false,
-        message: 'JWT_SECRET is not configured on the server.',
-      });
-    }
-
     const registrationId = String(req.body.registrationId || '');
     const otp = String(req.body.otp || '');
 
@@ -135,7 +210,8 @@ router.post('/verify-demo-otp', async (req, res) => {
       });
     }
 
-    const account = await Account.findById(registrationId);
+    const account = await Account.findById(registrationId)
+      .select('+passwordHash');
 
     if (!account) {
       return res.status(404).json({
@@ -144,130 +220,243 @@ router.post('/verify-demo-otp', async (req, res) => {
       });
     }
 
-    // Provision the isolated tenant workspace before activating the account.
-    const tenant = await provisionTenantForAccount(account);
+    if (
+      account.isEmailVerified ||
+      account.registrationStatus !== 'pending'
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'This registration is already verified or no longer pending.',
+      });
+    }
 
-    account.tenantId = tenant._id;
+    const tenant = await Tenant.findOne({
+      _id: account.tenantId,
+      subdomain: account.subdomain,
+      isActive: true,
+    }).select('+dbUri');
+
+    if (!tenant) {
+      return res.status(400).json({
+        success: false,
+        message: 'Registration is not linked to an active organization workspace.',
+      });
+    }
+
     account.isEmailVerified = true;
     account.registrationStatus = 'active';
 
     await account.save();
 
-    const token = jwt.sign(
-      {
-        accountId: String(account._id),
-        userId: String(account._id),
-        role: account.role || 'admin',
-        tenantId: String(tenant._id),
-        subdomain: account.subdomain,
-        domain: toDomainSlug(tenant.domain),
-        email: account.email,
-      },
-      secret,
-      { expiresIn: '8h' }
-    );
+    const token = signAccount(account, tenant);
+    const handoffCode = createHandoff(account, tenant, false);
 
     return res.json({
       success: true,
-      message: 'Demo email verification successful and tenant workspace is ready.',
+      message: 'Demo email verification successful.',
       token,
+      handoffCode,
       user: publicUser(account),
       tenant: publicTenant(tenant),
-      businessDomain: account.domain,
+      businessDomain: toDomainSlug(tenant.domain),
     });
   } catch (error) {
     console.error('[Auth:DemoOTP]', error);
 
     return res.status(500).json({
       success: false,
-      message:
-        error.message ||
-        'Could not verify the demo registration or provision its workspace.',
+      message: 'Could not verify the demo registration.',
     });
   }
 });
 
-// Login checks the master account and ensures older active accounts have a workspace.
+// LOGIN.
 router.post('/login', async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
-    const domain = toDomainSlug(req.body.domain);
 
-    if (!emailPattern.test(email) || !password || !allowedDomains.includes(domain)) {
+    const requestedDomain = req.body.domain
+      ? normalizeDomain(req.body.domain)
+      : null;
+
+    if (
+      !emailPattern.test(email) ||
+      !password ||
+      (req.body.domain && !requestedDomain)
+    ) {
       return res.status(400).json({
         success: false,
-        message: 'Enter a valid email, password and business domain.',
+        message: 'Enter a valid email and password.',
       });
     }
 
-    const account = await Account.findOne({ email });
+    const account = await Account.findOne({ email })
+      .select('+passwordHash');
 
-    if (!account || !(await bcrypt.compare(password, account.passwordHash))) {
+    if (
+      !account ||
+      !(await bcrypt.compare(password, account.passwordHash))
+    ) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password.',
       });
     }
 
-    if (!account.isEmailVerified || account.registrationStatus !== 'active') {
+    if (
+      !account.isEmailVerified ||
+      account.registrationStatus !== 'active'
+    ) {
       return res.status(403).json({
         success: false,
         message: 'Please complete account verification before logging in.',
       });
     }
 
-    if (String(account.domain).toLowerCase() !== domain) {
+    const tenant = await Tenant.findOne({
+      _id: account.tenantId,
+      subdomain: account.subdomain,
+      isActive: true,
+    }).select('+dbUri');
+
+    if (!tenant) {
+      return res.status(400).json({
+        success: false,
+        message: 'This account is not linked to an active organization workspace.',
+      });
+    }
+
+    if (
+      requestedDomain &&
+      normalizeDomain(tenant.domain) !== requestedDomain
+    ) {
       return res.status(403).json({
         success: false,
-        message: `This account is registered for the ${account.domain} domain.`,
+        message: `This account belongs to the ${tenant.domain} domain.`,
       });
     }
 
-    // Backfill a missing tenant record for older active accounts.
-    const tenant = await provisionTenantForAccount(account);
+    const requestedSubdomain = String(
+      req.body.subdomain ||
+      req.headers['x-tenant-subdomain'] ||
+      ''
+    ).trim().toLowerCase();
 
-    const secret = process.env.JWT_SECRET;
-
-    if (!secret) {
-      return res.status(500).json({
+    if (
+      requestedSubdomain &&
+      requestedSubdomain !== tenant.subdomain.toLowerCase()
+    ) {
+      return res.status(403).json({
         success: false,
-        message: 'JWT_SECRET is not configured on the server.',
+        message: 'This account belongs to a different organization workspace.',
       });
     }
 
-    const token = jwt.sign(
-      {
-        accountId: String(account._id),
-        userId: String(account._id),
-        role: account.role || 'admin',
-        tenantId: String(tenant._id),
-        subdomain: account.subdomain,
-        domain: toDomainSlug(tenant.domain),
-        email: account.email,
-      },
-      secret,
-      { expiresIn: '8h' }
+    const token = signAccount(account, tenant);
+
+    const handoffCode = createHandoff(
+      account,
+      tenant,
+      req.body.remember === true
     );
 
     return res.json({
       success: true,
       token,
+      handoffCode,
       user: publicUser(account),
       tenant: publicTenant(tenant),
-      businessDomain: account.domain,
+      businessDomain: toDomainSlug(tenant.domain),
     });
   } catch (error) {
     console.error('[Auth:Login]', error);
 
     return res.status(500).json({
       success: false,
-      message: error.message || 'Login failed. Please try again.',
+      message: 'Login failed. Please try again.',
     });
   }
 });
 
-// GET /api/auth/users — tenant-scoped member roster.
+// EXCHANGE SINGLE-USE HANDOFF CODE.
+router.post('/exchange-handoff', resolveTenantRegistry, async (req, res) => {
+  try {
+    cleanupHandoffs();
+
+    const code = String(req.body?.code || '').trim();
+    const entry = handoffStore.get(code);
+
+    if (!entry || entry.expiresAt <= Date.now()) {
+      if (entry) handoffStore.delete(code);
+
+      return res.status(401).json({
+        success: false,
+        message: 'The sign-in handoff is invalid, expired, or already used.',
+      });
+    }
+
+    if (
+      entry.subdomain !==
+      String(req.tenant?.subdomain || '').toLowerCase()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'This sign-in handoff belongs to a different organization workspace.',
+      });
+    }
+
+    const account = await Account.findOne({
+      _id: entry.accountId,
+      tenantId: entry.tenantId,
+    }).select('+passwordHash');
+
+    if (
+      !account ||
+      !account.isEmailVerified ||
+      account.registrationStatus !== 'active'
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: 'The account linked to this handoff is no longer active.',
+      });
+    }
+
+    const tenant = await Tenant.findOne({
+      _id: entry.tenantId,
+      subdomain: entry.subdomain,
+      isActive: true,
+    });
+
+    if (!tenant) {
+      return res.status(401).json({
+        success: false,
+        message: 'The organization workspace is no longer active.',
+      });
+    }
+
+    const token = signAccount(account, tenant);
+
+    handoffStore.delete(code);
+
+    return res.json({
+      success: true,
+      token,
+      remember: entry.remember,
+      user: publicUser(account),
+      tenant: publicTenant(tenant),
+    });
+  } catch (error) {
+    console.error('[Auth:Handoff]', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Could not complete the sign-in handoff.',
+    });
+  }
+});
+
+// GET TENANT-SCOPED USERS.
 router.get(
   '/users',
   resolveTenant,
@@ -278,7 +467,7 @@ router.get(
       const members = await Account.find({
         subdomain: req.tenant.subdomain,
       })
-        .select('_id companyName email role registrationStatus createdAt')
+        .select('_id name companyName email role registrationStatus createdAt')
         .sort({ createdAt: 1 })
         .lean();
 
@@ -286,7 +475,7 @@ router.get(
         success: true,
         users: members.map((member) => ({
           id: String(member._id),
-          name: member.companyName,
+          name: member.name || member.companyName || '',
           email: member.email,
           role: member.role || 'admin',
           status: member.registrationStatus || 'active',
@@ -294,7 +483,7 @@ router.get(
         })),
       });
     } catch (error) {
-      console.error('[Auth:Users] Failed to list tenant users:', error);
+      console.error('[Auth:Users]', error);
 
       return res.status(500).json({
         success: false,
@@ -304,7 +493,7 @@ router.get(
   }
 );
 
-// PATCH /api/auth/users/:userId/role — assign an active tenant role.
+// UPDATE TENANT USER ROLE.
 router.patch(
   '/users/:userId/role',
   resolveTenant,
@@ -313,7 +502,9 @@ router.patch(
   async (req, res) => {
     try {
       const { userId } = req.params;
-      const roleSlug = String(req.body?.role || '').toLowerCase().trim();
+      const roleSlug = String(req.body?.role || '')
+        .toLowerCase()
+        .trim();
 
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(roleSlug)) {
         return res.status(400).json({
@@ -360,18 +551,17 @@ router.patch(
 
       return res.json({
         success: true,
-        message:
-          'Member role updated. The new permissions apply the next time this member signs in.',
+        message: 'Member role updated. The new permissions apply the next time this member signs in.',
         user: {
           id: String(member._id),
-          name: member.companyName,
+          name: member.name || member.companyName || '',
           email: member.email,
           role: member.role,
           status: member.registrationStatus,
         },
       });
     } catch (error) {
-      console.error('[Auth:Users] Failed to assign role:', error);
+      console.error('[Auth:Users] Role update failed:', error);
 
       return res.status(500).json({
         success: false,
@@ -381,7 +571,7 @@ router.patch(
   }
 );
 
-// GET /api/auth/me — return the currently authenticated account and tenant.
+// GET CURRENT AUTHENTICATED ACCOUNT.
 router.get('/me', resolveTenant, authMiddleware, async (req, res) => {
   try {
     const account = await Account.findById(

@@ -112,6 +112,11 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
       signal: options.signal,
     });
     if (!response.ok) {
+      if ([401, 403, 404].includes(response.status)) {
+        const error = new Error(`Workspace API returned ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
       return fallback(subdomain, `Workspace API returned ${response.status} — showing demo dataset`);
     }
 
@@ -129,6 +134,7 @@ export async function fetchEducationWorkspace(subdomain, options = {}) {
     };
   } catch (error) {
     if (error?.name === "AbortError") throw error;
+    if (error?.status) throw error;
     return fallback(subdomain, "Backend offline or unreachable — showing demo dataset");
   }
 }

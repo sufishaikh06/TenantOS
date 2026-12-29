@@ -1,61 +1,56 @@
 const mongoose = require('mongoose');
 
-// Cache of isolated Mongoose connections keyed by tenant subdomain
 const tenantConnections = new Map();
+const MAX_TENANT_CONNECTIONS = Math.max(1, Number(process.env.MAX_TENANT_CONNECTIONS || 50));
 
-/**
- * Returns an existing active Mongoose connection for the tenant,
- * or creates and caches a new isolated connection pool.
- */
-const getTenantConnection = async (tenant) => {
-    if (!tenant || !tenant.subdomain || !tenant.dbUri) {
-        throw new Error('Invalid tenant configuration: subdomain and dbUri are required.');
-    }
+async function evictIfNeeded() {
+  if (tenantConnections.size < MAX_TENANT_CONNECTIONS) return;
+  const oldest = Array.from(tenantConnections.entries())
+    .filter(([, entry]) => entry.connection.readyState !== 2)
+    .sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt)[0];
+  if (!oldest) return;
+  tenantConnections.delete(oldest[0]);
+  await oldest[1].connection.close().catch(() => {});
+}
 
-    const key = tenant.subdomain.toLowerCase().trim();
+async function getTenantConnection(tenantOrUri, subdomainArg) {
+  const tenant = typeof tenantOrUri === 'string' ? { dbUri: tenantOrUri, subdomain: subdomainArg } : tenantOrUri;
+  const subdomain = String(tenant?.subdomain || '').trim().toLowerCase();
+  const dbUri = String(tenant?.dbUri || '').trim();
+  if (!subdomain || !dbUri) throw new Error('Invalid tenant configuration: subdomain and dbUri are required.');
 
-    if (tenantConnections.has(key)) {
-        const existingConn = tenantConnections.get(key);
-        // 1 = connected, 2 = connecting
-        if (existingConn.readyState === 1 || existingConn.readyState === 2) {
-            return existingConn;
-        }
-        tenantConnections.delete(key);
-    }
+  const existing = tenantConnections.get(subdomain);
+  if (existing && existing.dbUri === dbUri && (existing.connection.readyState === 1 || existing.connection.readyState === 2)) {
+    existing.lastUsedAt = Date.now();
+    return existing.promise;
+  }
+  if (existing) {
+    tenantConnections.delete(subdomain);
+    await existing.connection.close().catch(() => {});
+  }
+  await evictIfNeeded();
 
-    const conn = await mongoose
-        .createConnection(tenant.dbUri, {
-            maxPoolSize: 10,
-            serverSelectionTimeoutMS: 5000,
-        })
-        .asPromise();
+  const connection = mongoose.createConnection(dbUri, { maxPoolSize: 10, serverSelectionTimeoutMS: 8000 });
+  const entry = { connection, dbUri, lastUsedAt: Date.now(), promise: null };
+  entry.promise = connection.asPromise().catch(async (error) => {
+    if (tenantConnections.get(subdomain) === entry) tenantConnections.delete(subdomain);
+    await connection.close().catch(() => {});
+    throw error;
+  });
+  tenantConnections.set(subdomain, entry);
+  connection.on('error', (error) => {
+    console.error(`[TenantDB:${subdomain}] Connection error: ${error.message}`);
+    if (tenantConnections.get(subdomain) === entry) tenantConnections.delete(subdomain);
+  });
+  connection.on('disconnected', () => {
+    if (tenantConnections.get(subdomain) === entry) tenantConnections.delete(subdomain);
+  });
+  return entry.promise;
+}
 
-    conn.on('error', (err) => {
-        console.error(`[TenantDB:${key}] Connection error: ${err.message}`);
-        tenantConnections.delete(key);
-    });
+async function closeAllTenantConnections() {
+  await Promise.allSettled(Array.from(tenantConnections.values()).map((entry) => entry.connection.close()));
+  tenantConnections.clear();
+}
 
-    conn.on('disconnected', () => {
-        console.warn(`[TenantDB:${key}] Disconnected; evicting from pool.`);
-        tenantConnections.delete(key);
-    });
-
-    tenantConnections.set(key, conn);
-    return conn;
-};
-
-/**
- * Gracefully closes all cached tenant connections (useful on server shutdown).
- */
-const closeAllTenantConnections = async () => {
-    const closePromises = Array.from(tenantConnections.values()).map((conn) =>
-        conn.close()
-    );
-    await Promise.allSettled(closePromises);
-    tenantConnections.clear();
-};
-
-module.exports = {
-    getTenantConnection,
-    closeAllTenantConnections,
-};
+module.exports = { getTenantConnection, closeAllTenantConnections };

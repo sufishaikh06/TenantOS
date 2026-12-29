@@ -24,8 +24,8 @@ function buildTenantDbUri(baseUri, databaseName) {
 }
 
 async function provisionTenantForAccount(account) {
-  if (!account || !account.subdomain || !account.companyName || !account.domain) {
-    throw new Error('Cannot provision a tenant without company name, subdomain and business domain.');
+  if (!account || !account.subdomain || !account.domain) {
+    throw new Error('Cannot provision a tenant without subdomain and business domain.');
   }
 
   const subdomain = slugifySubdomain(account.subdomain);
