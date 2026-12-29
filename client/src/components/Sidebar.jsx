@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { formatSubdomainDisplay } from '../api.js';
 
 function Sidebar({
   role = 'Manager',
@@ -9,15 +10,13 @@ function Sidebar({
 }) {
   const menuItems = [
     { label: 'Dashboard', path: `/dashboard/${domain}`, roles: ['Admin', 'Manager', 'Viewer'] },
-    { label: 'Products', path: `/dashboard/${domain}/products`, roles: ['Admin', 'Manager'] },
-    { label: 'Inventory', path: `/dashboard/${domain}/inventory`, roles: ['Admin', 'Manager'] },
-    { label: 'Reports', path: `/dashboard/${domain}/reports`, roles: ['Admin', 'Manager', 'Viewer'] },
-    { label: 'User Management', path: `/dashboard/${domain}/users`, roles: ['Admin'] },
     { label: 'Branding Settings', path: '/settings/branding', roles: ['Admin'] },
   ];
 
+  const normalizedRole = String(role || '').toLowerCase();
   const visibleItems = menuItems.filter((item) =>
-    item.roles.includes(role)
+    item.roles.some((allowed) => allowed.toLowerCase() === normalizedRole)
+      || (['owner', 'superadmin'].includes(normalizedRole) && item.roles.includes('Admin'))
   );
 
   return (
@@ -40,7 +39,7 @@ function Sidebar({
 
         {subdomain && (
           <span className="mt-2 inline-block rounded-full bg-[var(--color-pale-blue)] px-3 py-1 text-xs text-[var(--color-navy)]">
-            {subdomain}
+            {formatSubdomainDisplay(subdomain)}
           </span>
         )}
 

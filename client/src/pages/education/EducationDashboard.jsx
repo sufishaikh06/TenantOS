@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { EDUCATION_TENANTS } from "./educationMockData";
 import { createEducationBatch, fetchEducationWorkspace } from "./educationApi";
-import { getActiveTenant, getAuthToken, getStoredUser } from "../../api.js";
+import { getActiveTenant, getStoredTenantSubdomain, getTenantSubdomain, getStoredUser } from "../../api.js";
 
 const statusStyles = {
   Live: "bg-[#E4F3EC] text-[#26734D]",
@@ -42,18 +42,6 @@ function formatNumber(value) {
   return new Intl.NumberFormat("en-IN").format(value);
 }
 
-function getWorkspaceOrigin(subdomain) {
-  if (typeof window === "undefined" || !subdomain) return "";
-  const configuredBase = String(import.meta.env.VITE_BASE_DOMAIN || "").trim().replace(/^https?:\/\//i, "").replace(/\/$/, "");
-  const hostname = window.location.hostname;
-  const port = window.location.port ? `:${window.location.port}` : "";
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
-    return `http://${subdomain}.localhost${port}`;
-  }
-  const baseHost = configuredBase || hostname.split(".").slice(-2).join(".");
-  return `${window.location.protocol}//${subdomain}.${baseHost}${port}`;
-}
-
 function ProgressBar({ value, max, tone = "bg-[#4D79A8]" }) {
   const percentage = Math.min(100, Math.round((Number(value) / Math.max(1, Number(max))) * 100));
   return (
@@ -73,12 +61,13 @@ function StatusPill({ status }) {
 }
 
 function KpiCard({ icon: Icon, label, value, detail }) {
+  const safeValue = value == null || Number.isNaN(Number(value)) ? 0 : value;
   return (
-    <article className="rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_8px_24px_rgba(34,58,94,0.05)]">
+    <article className="rounded-2xl border border-[#D0E1F2] bg-[var(--kpi-card-bg,#fff)] p-5 shadow-[0_8px_24px_rgba(34,58,94,0.05)] dark:bg-[#172A43]">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-[#526B87]">{label}</p>
-          <p className="mt-3 text-2xl font-extrabold tracking-tight text-[#223A5E]">{value}</p>
+          <p className="mt-3 text-2xl font-extrabold tracking-tight text-[#223A5E] dark:text-white">{safeValue}</p>
           <p className="mt-1 text-xs font-medium text-[#6E9ECC]">{detail}</p>
         </div>
         <div className="rounded-xl bg-[#F3F8FD] p-3 text-[#4D79A8]"><Icon size={21} strokeWidth={2.2} /></div>
@@ -90,7 +79,8 @@ function KpiCard({ icon: Icon, label, value, detail }) {
 function EducationDashboard() {
   const storedTenant = getActiveTenant() || {};
   const storedUser = getStoredUser() || {};
-  const [activeTenantKey, setActiveTenantKey] = useState(storedTenant.subdomain || "pw");
+  const initialTenantKey = storedTenant.subdomain || getTenantSubdomain() || getStoredTenantSubdomain() || "";
+  const [activeTenantKey, setActiveTenantKey] = useState(initialTenantKey);
   const [role] = useState(storedUser.role || "Viewer");
   const [batchSearch, setBatchSearch] = useState("");
   const [batchCategory, setBatchCategory] = useState("All");
@@ -115,14 +105,9 @@ function EducationDashboard() {
     unacademy: EDUCATION_TENANTS.unacademy.kpis.avgAttendance,
   }));
 
-  const tenant = { ...(EDUCATION_TENANTS[activeTenantKey] || EDUCATION_TENANTS.pw), ...storedTenant, subdomain: storedTenant.subdomain || activeTenantKey, name: storedTenant.name || EDUCATION_TENANTS[activeTenantKey]?.name || EDUCATION_TENANTS.pw.name };
+  const tenant = { ...(EDUCATION_TENANTS[activeTenantKey] || {}), ...storedTenant, subdomain: storedTenant.subdomain || activeTenantKey, name: storedTenant.name || EDUCATION_TENANTS[activeTenantKey]?.name || "Education Workspace" };
   const batches = tenantBatches[activeTenantKey] || [];
   const faculty = tenantFaculty[activeTenantKey] || [];
-  const tenantWorkspaceOrigin = getWorkspaceOrigin(tenant.subdomain);
-  const shouldOfferTenantHost = typeof window !== "undefined"
-    && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
-    && Boolean(getAuthToken())
-    && Boolean(tenantWorkspaceOrigin);
 
   const loadWorkspace = async (subdomain, { refresh = false } = {}) => {
     if (refresh) setIsRefreshing(true);
@@ -143,6 +128,10 @@ function EducationDashboard() {
   };
 
   useEffect(() => {
+    if (!activeTenantKey) {
+      setIsLoading(false);
+      return undefined;
+    }
     const controller = new AbortController();
     setIsLoading(true);
     setSourceStatus({ source: "fallback", reason: "Loading workspace data" });
@@ -236,7 +225,7 @@ function EducationDashboard() {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#D0E1F2]">Education workspace</span>
-                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenantWorkspaceOrigin.replace(/^https?:\/\//, "")}</span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain ? `${tenant.subdomain}.localhost:5173` : "Tenant workspace"}</span>
                  <span title={sourceStatus.reason || "Connected to the workspace API"} className={`rounded-full px-3 py-1 text-xs font-bold ${sourceStatus.source === "live" ? "bg-[#E4F3EC] text-[#26734D]" : "bg-[#FFF4D8] text-[#8B6417]"}`}>
                    {sourceStatus.source === "live" ? "Live API" : "Demo Fallback"}
                  </span>
@@ -246,7 +235,6 @@ function EducationDashboard() {
             </div>
             <div className="flex flex-col items-start gap-4 xl:items-end">
                <span className="rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">{role}</span>
-               {shouldOfferTenantHost && <a href={`${tenantWorkspaceOrigin}/dashboard/education`} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#D0E1F2] underline decoration-white/40 underline-offset-2 hover:text-white">Open at {tenantWorkspaceOrigin.replace(/^https?:\/\//, "")}</a>}
               <button type="button" onClick={() => loadWorkspace(activeTenantKey, { refresh: true })} disabled={isRefreshing} title={sourceStatus.reason || "Refresh workspace data"} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh</button>
             </div>
           </div>

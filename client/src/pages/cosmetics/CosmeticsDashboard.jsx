@@ -187,7 +187,7 @@ function CosmeticsDashboard() {
 
       <Navbar
         companyName={companyName}
-        userName="Noor"
+        userName={user.name || user.email || 'User'}
         role={role}
         subdomain={subdomain}
         logoUrl={logoUrl}
@@ -400,14 +400,14 @@ function CosmeticsDashboard() {
             {dashboardCards.map((card) => (
               <div
                 key={card.title}
-                className="rounded-xl border border-[var(--color-pale-blue)] bg-white p-6 shadow-sm"
+                  className="rounded-xl border border-[var(--color-pale-blue)] bg-white p-6 shadow-sm dark:bg-[#172A43]"
               >
                 <h2 className="font-semibold text-[var(--color-deep-blue)]">
                   {card.title}
                 </h2>
 
-                <p className="mt-4 text-3xl font-bold text-[var(--color-navy)]">
-                  {loading ? '...' : card.value}
+                <p className="mt-4 text-3xl font-bold text-[var(--color-navy)] dark:text-white">
+                  {loading ? 0 : (Number.isNaN(Number(card.value)) ? 0 : card.value)}
                 </p>
 
                 <p className="mt-2 text-sm text-[var(--color-mid-blue)]">
