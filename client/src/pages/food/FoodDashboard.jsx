@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import Navbar from "../../components/Navbar.jsx";
 import Sidebar from "../../components/Sidebar.jsx";
 import api, { getActiveTenant, getStoredUser } from "../../api.js";
-
+import usePermissions, { ITEM_SUBJECT } from './usePermissions';
+import ReadOnlyBanner from './ReadOnlyBanner';
 export default function FoodDashboard() {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
@@ -15,7 +16,10 @@ export default function FoodDashboard() {
     { label: "Orders", value: items.reduce((total, item) => total + Number(item.orderVolume || 0), 0), detail: "Seeded order volume" },
     { label: "Avg. SLA", value: items.length ? `${Math.round(items.reduce((total, item) => total + Number(item.slaMinutes || 0), 0) / items.length)}m` : "0m", detail: "Across workspace records" },
   ];
-
+    const { role, can, loading: permsLoading } = usePermissions();
+  const canCreate = can(ITEM_SUBJECT, 'create');
+  const canUpdate = can(ITEM_SUBJECT, 'update');
+  const isReadOnly = !permsLoading && !canCreate && !canUpdate;
   useEffect(() => {
     api.get("/workspace/items")
       .then((response) => setItems(response.data?.items || response.data?.data || []))
