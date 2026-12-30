@@ -133,6 +133,28 @@ export function storeAuthSession({ token, user, tenant, rememberMe = false, busi
   window.dispatchEvent(new Event("tenantos:auth-updated"));
 }
 
+
+export async function fetchMyPermissions() {
+  const response = await api.get("/rbac/my-permissions");
+  return response.data;
+}
+
+export const getMyPermissions = fetchMyPermissions;
+
+export function hasPermission(permissions, subject, action, resource = "*") {
+  if (!Array.isArray(permissions)) return false;
+  const normalize = (value) => String(value || "").toLowerCase().trim();
+  return permissions.some((rule) => {
+    const ruleSubject = normalize(rule?.subject);
+    const ruleAction = normalize(rule?.action);
+    const ruleResource = normalize(rule?.resource || "*");
+    const subjectMatch = ruleSubject === "*" || ruleSubject === normalize(subject);
+    const actionMatch = ruleAction === "*" || ruleAction === "manage" || ruleAction === normalize(action);
+    const resourceMatch = ruleResource === "*" || ruleResource === normalize(resource);
+    return subjectMatch && actionMatch && resourceMatch;
+  });
+}
+
 export function getAuthToken() {
   return readStoredValue(TOKEN_KEY);
 }
