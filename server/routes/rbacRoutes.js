@@ -114,7 +114,7 @@ router.post(
                 return res.status(409).json({ success: false, message: 'System role slugs are reserved. Modify the system role via PATCH /api/rbac/roles/:roleId.' });
             }
 
-            const validation = validatePermissionRules(body.permissions || []);
+            const validation = validatePermissionRules(body.permissions === undefined ? [] : body.permissions);
             if (!validation.valid) {
                 return res.status(400).json({
                     success: false,
@@ -130,7 +130,7 @@ router.post(
                 description,
                 permissions: validation.normalized,
                 isSystem: false,
-                isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+                isActive: body.isActive === undefined ? true : body.isActive,
             });
 
             return res.status(201).json({
@@ -215,6 +215,7 @@ router.patch(
             }
 
             if (body.isActive !== undefined) {
+                if (typeof body.isActive !== 'boolean') return res.status(400).json({ success: false, message: 'isActive must be a boolean.' });
                 if (existingRole.isSystem && existingRole.slug === 'admin' && body.isActive === false) {
                     return res.status(403).json({
                         success: false,

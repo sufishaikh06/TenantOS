@@ -12,17 +12,23 @@ async function seedRoles() {
   try {
     const tenants = await Tenant.find({ isActive: true }).select('_id subdomain');
     let created = 0;
+    const table = [];
     for (const tenant of tenants) {
+      let tenantCreated = 0;
+      let tenantExisting = 0;
       for (const definition of Object.values(SYSTEM_ROLES)) {
-        const result = await Role.updateOne(
+        const existing = await Role.exists({ tenantId: tenant._id, slug: definition.slug });
+        const result = await Role.findOneAndUpdate(
           { tenantId: tenant._id, slug: definition.slug },
           { $setOnInsert: { tenantId: tenant._id, ...definition } },
-          { upsert: true },
+          { upsert: true, returnDocument: 'after' },
         );
-        if (result.upsertedCount) created += 1;
+        if (!existing) { created += 1; tenantCreated += 1; } else tenantExisting += 1;
       }
+      table.push(`${tenant.subdomain}: created=${tenantCreated}, existing=${tenantExisting}`);
     }
-    console.log(`Role seeding complete. Tenants checked: ${tenants.length}; roles created: ${created}.`);
+    table.forEach((line) => console.log(line));
+    console.log(`Role seeding complete. Tenants checked: ${tenants.length}; roles created: ${created}; roles existing: ${tenants.length * Object.keys(SYSTEM_ROLES).length - created}.`);
   } finally {
     await mongoose.disconnect();
   }

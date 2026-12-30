@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { SUBJECTS, ACTIONS } = require('../../utils/permissionCatalog');
+const { SUBJECTS, ACTIONS, RESOURCE_PATTERN } = require('../../utils/permissionCatalog');
 
 const permissionRuleSchema = new mongoose.Schema(
     {
@@ -23,6 +23,7 @@ const permissionRuleSchema = new mongoose.Schema(
             lowercase: true,
             trim: true,
             default: '*',
+            validate: { validator: (value) => RESOURCE_PATTERN.test(String(value || '')), message: 'Resource must be a lowercase slug or *.' },
         },
     },
     { _id: false }
