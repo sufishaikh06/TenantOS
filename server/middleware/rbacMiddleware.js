@@ -37,6 +37,10 @@ const resolveUserPermissions = async (req) => {
         };
     }
 
+    if (!getDefaultPermissionsForRole(resolvedSlug).length) {
+        return { allowed: false, status: 403, message: `Access denied: unknown role "${roleSlug}".` };
+    }
+
     return {
         allowed: true,
         role: roleSlug,
@@ -153,6 +157,7 @@ const requirePermission = (subject, action, resource = '*') => {
 
 const requireWorkspacePermission = (action, resource = '*') => async (req, res, next) => {
     try {
+        if (!req.tenant || !req.tenant._id) return res.status(400).json({ success: false, message: 'Tenant context missing. Ensure resolveTenant runs before permission check.' });
         if (!req.user) return res.status(401).json({ success: false, message: 'Authentication required before permission check.' });
         if (!Array.isArray(req.permissions)) {
             const resolved = await resolveUserPermissions(req);
