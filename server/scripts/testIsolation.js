@@ -1,6 +1,7 @@
 const path = require('path');
 const jwt = require('jsonwebtoken');
 const dotenv = require('dotenv');
+const bcrypt = require('bcryptjs');
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -93,6 +94,30 @@ const runMiddleware = async (middleware, req) => {
 
 const signToken = (payload, secret, options = { expiresIn: '15m' }) =>
     jwt.sign(payload, secret, options);
+
+// Track accounts to cleanup
+const cleanupAccountIds = [];
+
+// Helper to create a temporary active account
+async function createTempAccount(tenantId, subdomain, role, email) {
+    const Account = require('../models/master/Account');
+    const passwordHash = await bcrypt.hash('Temp@123456', 10);
+    const account = new Account({
+        email: email.toLowerCase(),
+        name: `Temp Test User`,
+        companyName: `Temp Test Company`,
+        domain: subdomain === 'swiggy' ? 'food' : subdomain === 'nykaa' ? 'cosmetics' : 'education',
+        tenantId,
+        subdomain: subdomain.toLowerCase(),
+        role,
+        passwordHash,
+        isEmailVerified: true,
+        registrationStatus: 'active',
+    });
+    await account.save();
+    cleanupAccountIds.push(account._id);
+    return account;
+}
 
 const runUnitIsolationTests = async () => {
     console.log('\n=== TenantOS Cross-Tenant Isolation Suite (Middleware Mode) ===\n');
@@ -434,37 +459,58 @@ const runLiveHttpTests = async () => {
             record('Load real pw tenant ID', false, masterDbError ? `MasterDB lookup failed: ${masterDbError.message}` : 'MASTER_DB_URI did not return an active pw tenant.');
             return;
         }
+
+        // Create real temporary accounts that will pass authMiddleware
+        const timestamp = Date.now();
+        const Account = require('../models/master/Account');
+
+        const pwAdminAccount = await createTempAccount(
+            pwTenantId,
+            'pw',
+            'Admin',
+            `tmp_test_iso_admin_${timestamp}@pw.local`
+        );
+        const pwManagerAccount = await createTempAccount(
+            pwTenantId,
+            'pw',
+            'Manager',
+            `tmp_test_iso_mgr_${timestamp}@pw.local`
+        );
+
+        // Use tokens with real account IDs that pass authMiddleware
         const pwAdminToken = signToken(
-            { userId: 'test_pw_admin', tenantId: pwTenantId, subdomain: 'pw', role: 'Admin' },
+            { accountId: String(pwAdminAccount._id), userId: String(pwAdminAccount._id), tenantId: pwTenantId, subdomain: 'pw', role: 'Admin' },
             secret
         );
         const pwManagerToken = signToken(
-            { userId: 'test_pw_mgr', tenantId: pwTenantId, subdomain: 'pw', role: 'Manager' },
+            { accountId: String(pwManagerAccount._id), userId: String(pwManagerAccount._id), tenantId: pwTenantId, subdomain: 'pw', role: 'Manager' },
             secret
         );
 
         const request = async (endpoint, options = {}) => {
             const res = await fetch(`${BASE_URL}${endpoint}`, options);
-            return res.status;
+            let body = null;
+            try { body = await res.json(); } catch { /* ignore */ }
+            return { status: res.status, body };
         };
 
-        let status = await request('/api/tenant/public-config');
+        let res = await request('/api/tenant/public-config');
         record(
             'GET /api/tenant/public-config without subdomain -> 400',
-            status === 400,
-            `expected 400, got ${status}`
+            res.status === 400,
+            `expected 400, got ${res.status}`
         );
 
-        status = await request('/api/tenant/public-config', {
+        res = await request('/api/tenant/public-config', {
             headers: { 'x-tenant-subdomain': 'pw' },
         });
         record(
             'GET /api/tenant/public-config for pw (no token) -> 200',
-            status === 200,
-            `expected 200, got ${status}`
+            res.status === 200,
+            `expected 200, got ${res.status}`
         );
 
-        status = await request('/api/tenant/public-config', {
+        res = await request('/api/tenant/public-config', {
             headers: {
                 'x-tenant-subdomain': 'pw',
                 authorization: 'Bearer invalid.jwt.token',
@@ -472,11 +518,11 @@ const runLiveHttpTests = async () => {
         });
         record(
             'GET /api/tenant/public-config with invalid token -> 401',
-            status === 401,
-            `expected 401, got ${status}`
+            res.status === 401,
+            `expected 401, got ${res.status}`
         );
 
-        status = await request('/api/tenant/public-config', {
+        res = await request('/api/tenant/public-config', {
             headers: {
                 'x-tenant-subdomain': 'swiggy',
                 authorization: `Bearer ${pwAdminToken}`,
@@ -484,11 +530,11 @@ const runLiveHttpTests = async () => {
         });
         record(
             'Cross-tenant GET /api/tenant/public-config (pw token on swiggy) -> 403',
-            status === 403,
-            `expected 403, got ${status}`
+            res.status === 403,
+            `expected 403, got ${res.status}`
         );
 
-        status = await request('/api/tenant/branding', {
+        res = await request('/api/tenant/branding', {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -498,11 +544,11 @@ const runLiveHttpTests = async () => {
         });
         record(
             'Unauthenticated PATCH /api/tenant/branding -> 401',
-            status === 401,
-            `expected 401, got ${status}`
+            res.status === 401,
+            `expected 401, got ${res.status}`
         );
 
-        status = await request('/api/tenant/branding', {
+        res = await request('/api/tenant/branding', {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -513,11 +559,11 @@ const runLiveHttpTests = async () => {
         });
         record(
             'Cross-tenant PATCH /api/tenant/branding (pw token on swiggy) -> 403',
-            status === 403,
-            `expected 403, got ${status}`
+            res.status === 403,
+            `expected 403, got ${res.status}`
         );
 
-        status = await request('/api/tenant/branding', {
+        res = await request('/api/tenant/branding', {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
@@ -526,14 +572,15 @@ const runLiveHttpTests = async () => {
             },
             body: JSON.stringify({ primaryColor: '#223A5E' }),
         });
+        const managerBlocked = res.status === 403;
         record(
             'Manager PATCH /api/tenant/branding on pw -> blocked',
-            status === 403 || status === 401 || status === 500,
-            `expected blocked status, got ${status}`
+            managerBlocked,
+            managerBlocked ? '' : `expected 403 (role/permission denial), got status=${res.status}, message=${res.body?.message || 'N/A'}`
         );
 
         if (pwTenantId) {
-            status = await request('/api/tenant/public-config', {
+            res = await request('/api/tenant/public-config', {
                 headers: {
                     'x-tenant-subdomain': 'pw',
                     authorization: `Bearer ${pwAdminToken}`,
@@ -541,13 +588,13 @@ const runLiveHttpTests = async () => {
             });
             record(
                 'Same-tenant GET /api/tenant/public-config (pw token on pw) -> 200',
-                status === 200,
-                `expected 200, got ${status}`
+                res.status === 200,
+                `expected 200, got ${res.status}`
             );
         }
 
         if (PROTECTED_PATH) {
-            status = await request(PROTECTED_PATH, {
+            res = await request(PROTECTED_PATH, {
                 headers: {
                     'x-tenant-subdomain': 'swiggy',
                     authorization: `Bearer ${pwAdminToken}`,
@@ -555,12 +602,21 @@ const runLiveHttpTests = async () => {
             });
             record(
                 `Cross-tenant GET ${PROTECTED_PATH} (pw token on swiggy) -> 403`,
-                status === 403,
-                `expected 403, got ${status}`
+                res.status === 403,
+                `expected 403, got ${res.status}`
             );
         }
     } finally {
+        // Delete temp accounts
         if (mongooseInstance) {
+            const Account = require('../models/master/Account');
+            for (const aid of cleanupAccountIds) {
+                try {
+                    await Account.findByIdAndDelete(aid);
+                } catch {
+                    // ignore
+                }
+            }
             await mongooseInstance.disconnect();
         }
     }

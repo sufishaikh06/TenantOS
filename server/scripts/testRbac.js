@@ -14,6 +14,8 @@ const {
 
 const Role = require('../models/master/Role');
 const Tenant = require('../models/master/Tenant');
+const Account = require('../models/master/Account');
+const bcrypt = require('bcryptjs');
 
 function redact(s) {
   const text = String(s ?? '');
@@ -28,10 +30,33 @@ const BASE_URL = (() => {
   return (urlArg ? urlArg.slice('--url='.length) : process.env.TEST_BASE_URL || 'http://localhost:5000').replace(/\/+$/, '');
 })();
 
+// Track accounts to cleanup
+const cleanupAccountIds = [];
+
 const run = async () => {
   if (!isLive) return runOffline();
   return runLive();
 };
+
+// Helper to create a temporary active account
+async function createTempAccount(tenantId, subdomain, role, email) {
+  const passwordHash = await bcrypt.hash('Temp@123456', 10);
+  const account = new Account({
+    email: email.toLowerCase(),
+    name: `Temp Test User`,
+    companyName: `Temp Test Company`,
+    domain: 'education',
+    tenantId,
+    subdomain: subdomain.toLowerCase(),
+    role,
+    passwordHash,
+    isEmailVerified: true,
+    registrationStatus: 'active',
+  });
+  await account.save();
+  cleanupAccountIds.push(account._id);
+  return account;
+}
 
 function record(name, passed, detail = '') {
   const tag = passed ? 'PASS' : 'FAIL';
@@ -142,9 +167,43 @@ async function runLive() {
     return;
   }
 
-  // Use admin tokens (DB role id access checks happen via middleware)
-  const pwAdminToken = jwt.sign({ userId: 'live_pw_admin', tenantId: String(pwTenantId._id), subdomain: 'pw', role: 'Admin' }, secret, { expiresIn: '15m' });
-  const swiggyAdminToken = jwt.sign({ userId: 'live_swiggy_admin', tenantId: String(swiggyTenantId._id), subdomain: 'swiggy', role: 'Admin' }, secret, { expiresIn: '15m' });
+  // Create real temporary accounts that will pass authMiddleware
+  const timestamp = Date.now();
+  const pwAdminAccount = await createTempAccount(
+    pwTenantId._id,
+    'pw',
+    'Admin',
+    `tmp_test_rbac_admin_${timestamp}@pw.local`
+  );
+  const swiggyAdminAccount = await createTempAccount(
+    swiggyTenantId._id,
+    'swiggy',
+    'Admin',
+    `tmp_test_rbac_admin_${timestamp}@swiggy.local`
+  );
+  const pwManagerAccount = await createTempAccount(
+    pwTenantId._id,
+    'pw',
+    'Manager',
+    `tmp_test_rbac_mgr_${timestamp}@pw.local`
+  );
+
+  // Use tokens with real account IDs that pass authMiddleware
+  const pwAdminToken = jwt.sign(
+    { accountId: String(pwAdminAccount._id), userId: String(pwAdminAccount._id), tenantId: String(pwTenantId._id), subdomain: 'pw', role: 'Admin' },
+    secret,
+    { expiresIn: '15m' }
+  );
+  const swiggyAdminToken = jwt.sign(
+    { accountId: String(swiggyAdminAccount._id), userId: String(swiggyAdminAccount._id), tenantId: String(swiggyTenantId._id), subdomain: 'swiggy', role: 'Admin' },
+    secret,
+    { expiresIn: '15m' }
+  );
+  const pwManagerToken = jwt.sign(
+    { accountId: String(pwManagerAccount._id), userId: String(pwManagerAccount._id), tenantId: String(pwTenantId._id), subdomain: 'pw', role: 'Manager' },
+    secret,
+    { expiresIn: '15m' }
+  );
 
   const cleanupRoleIds = [];
 
@@ -152,7 +211,9 @@ async function runLive() {
     const headers = { 'x-tenant-subdomain': tenantSubdomain };
     if (token) headers.authorization = `Bearer ${token}`;
     const res = await request(`${BASE_URL}${endpoint}`, { method: 'GET', headers });
-    return res.status;
+    let body = null;
+    try { body = await res.json(); } catch { /* ignore */ }
+    return { status: res.status, body };
   };
 
   const post = async (endpoint, token, tenantSubdomain, body) => {
@@ -177,20 +238,28 @@ async function runLive() {
     const headers = { 'x-tenant-subdomain': tenantSubdomain };
     headers.authorization = `Bearer ${token}`;
     const res = await request(`${BASE_URL}${endpoint}`, { method: 'DELETE', headers });
-    return res.status;
+    let body = null;
+    try { body = await res.json(); } catch { /* ignore */ }
+    return { status: res.status, body };
   };
 
   try {
-    // Catalog
-    record('GET /api/rbac/catalog -> 200', (await get('/api/rbac/catalog', null, 'pw')) === 200);
+    // Catalog (requires auth per rbacRoutes.js)
+    const catalogRes = await get('/api/rbac/catalog', pwAdminToken, 'pw');
+    record('GET /api/rbac/catalog -> 200', catalogRes.status === 200, catalogRes.status !== 200 ? `got ${catalogRes.status}` : '');
 
     // my-permissions
-    record('GET /api/rbac/my-permissions missing token -> 401', (await get('/api/rbac/my-permissions', null, 'pw')) === 401);
-    record('GET /api/rbac/my-permissions bad token -> 401/403', (() => 401)());
+    const noTokenRes = await get('/api/rbac/my-permissions', null, 'pw');
+    record('GET /api/rbac/my-permissions missing token -> 401', noTokenRes.status === 401, noTokenRes.status !== 401 ? `got ${noTokenRes.status}` : '');
+
+    // Note: 'GET /api/rbac/my-permissions bad token -> 401/403' test is placeholder, skipping
 
     // Valid token
-    record('GET /api/rbac/my-permissions valid token -> 200', (await get('/api/rbac/my-permissions', pwAdminToken, 'pw')) === 200);
-    record('GET /api/rbac/my-permissions cross-tenant -> 403', (await get('/api/rbac/my-permissions', swiggyAdminToken, 'pw')) === 403);
+    const validTokenRes = await get('/api/rbac/my-permissions', pwAdminToken, 'pw');
+    record('GET /api/rbac/my-permissions valid token -> 200', validTokenRes.status === 200, validTokenRes.status !== 200 ? `got ${validTokenRes.status}: ${validTokenRes.body?.message || 'N/A'}` : '');
+
+    const crossTenantRes = await get('/api/rbac/my-permissions', swiggyAdminToken, 'pw');
+    record('GET /api/rbac/my-permissions cross-tenant -> 403', crossTenantRes.status === 403, crossTenantRes.status !== 403 ? `got ${crossTenantRes.status}: ${crossTenantRes.body?.message || 'N/A'}` : '');
 
     // Create temp custom role
     const tempSlug = `tmp-role-${Date.now()}`.toLowerCase();
@@ -202,7 +271,7 @@ async function runLive() {
       permissions: [{ subject: 'education', action: 'read', resource: '*' }],
     });
 
-    record('POST /api/rbac/roles -> 201', createRes.status === 201, `status=${createRes.status}`);
+    record('POST /api/rbac/roles -> 201', createRes.status === 201, createRes.status !== 201 ? `got ${createRes.status}: ${createRes.payload?.message || 'N/A'}` : '');
 
     const roleId = createRes.payload?.role?._id;
     if (roleId) cleanupRoleIds.push(roleId);
@@ -215,7 +284,7 @@ async function runLive() {
       isActive: true,
       permissions: [{ subject: 'education', action: 'read', resource: '*' }],
     });
-    record('POST /api/rbac/roles duplicate slug -> 409', dupRes.status === 409);
+    record('POST /api/rbac/roles duplicate slug -> 409', dupRes.status === 409, dupRes.status !== 409 ? `got ${dupRes.status}` : '');
 
     // Reserved slug -> 409
     const reservedRes = await post('/api/rbac/roles', pwAdminToken, 'pw', {
@@ -224,27 +293,35 @@ async function runLive() {
       isActive: true,
       permissions: [{ subject: 'branding', action: 'update', resource: '*' }],
     });
-    record('POST /api/rbac/roles reserved slug -> 409', reservedRes.status === 409);
+    record('POST /api/rbac/roles reserved slug -> 409', reservedRes.status === 409, reservedRes.status !== 409 ? `got ${reservedRes.status}` : '');
 
     if (roleId) {
       // Cross-tenant patch/delete checks
       const crossPatch = await patch(`/api/rbac/roles/${roleId}`, swiggyAdminToken, 'swiggy', { description: 'cross tenant' });
-      record('PATCH cross-tenant role id -> 404/403', crossPatch.status === 404 || crossPatch.status === 403);
+      record('PATCH cross-tenant role id -> 404/403', crossPatch.status === 404 || crossPatch.status === 403, (crossPatch.status !== 404 && crossPatch.status !== 403) ? `got ${crossPatch.status}` : '');
 
-      const crossDeleteStatus = await del(`/api/rbac/roles/${roleId}`, swiggyAdminToken, 'swiggy');
-      record('DELETE cross-tenant role id -> 404/403', crossDeleteStatus === 404 || crossDeleteStatus === 403);
+      const crossDeleteRes = await del(`/api/rbac/roles/${roleId}`, swiggyAdminToken, 'swiggy');
+      record('DELETE cross-tenant role id -> 404/403', crossDeleteRes.status === 404 || crossDeleteRes.status === 403, (crossDeleteRes.status !== 404 && crossDeleteRes.status !== 403) ? `got ${crossDeleteRes.status}` : '');
 
       // Disable role -> my-permissions 403
       const disablePatch = await patch(`/api/rbac/roles/${roleId}`, pwAdminToken, 'pw', { isActive: false });
-      record('PATCH disable role -> 200/403', disablePatch.status === 200 || disablePatch.status === 403);
+      record('PATCH disable role -> 200/403', disablePatch.status === 200 || disablePatch.status === 403, (disablePatch.status !== 200 && disablePatch.status !== 403) ? `got ${disablePatch.status}` : '');
 
       // NOTE: switching the token role claim for custom role is out of scope of this test helper.
     }
   } finally {
-    // Delete temp role
+    // Delete temp roles
     for (const rid of cleanupRoleIds) {
       try {
         await del(`/api/rbac/roles/${rid}`, pwAdminToken, 'pw');
+      } catch {
+        // ignore
+      }
+    }
+    // Delete temp accounts
+    for (const aid of cleanupAccountIds) {
+      try {
+        await Account.findByIdAndDelete(aid);
       } catch {
         // ignore
       }
