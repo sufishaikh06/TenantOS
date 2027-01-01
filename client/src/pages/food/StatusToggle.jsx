@@ -4,7 +4,10 @@ import { useState } from 'react';
 import api from '../../api'; // same import as useFoodData.js
 import { isAdmin } from './useRole';
 
+
 const STATUSES = ['new', 'preparing', 'ready', 'delayed', 'completed', 'cancelled'];
+export default function StatusToggle({ id, status, onChanged, canEdit }) {
+}
 
 export default function StatusToggle({ id, status, onChanged }) {
   const [saving, setSaving] = useState(false);
@@ -14,6 +17,8 @@ export default function StatusToggle({ id, status, onChanged }) {
   if (!isAdmin()) {
     return <span className="text-sm capitalize text-[#4D79A8]">{status}</span>;
   }
+    const allowed = canEdit !== undefined ? canEdit : isAdmin();
+  if (!allowed) {}
 
   const handleChange = async (e) => {
     const next = e.target.value;

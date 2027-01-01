@@ -47,15 +47,12 @@ const userSchema = new mongoose.Schema(
 
     // admin: full access, manager: outlet operations, viewer: read-only.
     // Values are stored in lowercase, so "Viewer" is saved as "viewer".
-    role: {
+        role: {
       type: String,
-      lowercase: true,
+      enum: { values: ROLES, message: 'Role must be admin, manager or viewer' },
+      default: 'viewer',
+      lowercase: true, // "VIEWER" is saved as "viewer"
       trim: true,
-      enum: {
-        values: ROLES,
-        message: 'Role must be admin, manager or viewer',
-      },
-      default: 'manager',
     },
 
     // Admins have no outlet (null = access to all outlets).

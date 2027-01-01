@@ -640,5 +640,78 @@ router.get('/me', resolveTenant, authMiddleware, async (req, res) => {
     });
   }
 });
+/* ------------------------- admin: user management ------------------------ */
+
+// ADJUST: copy the authentication middleware + requirePermission imports from
+// rbacRoutes.js, with the exact names that file uses.
+// const { requireAuth } = require('../middleware/authMiddleware');
+// const { requirePermission } = require('../middleware/rbacMiddleware');
+
+const callerIdOf = (req) =>
+  String(
+    (req.user && (req.user.id || req.user._id)) ||
+      (req.auth && (req.auth.id || req.auth._id)) ||
+      ''
+  );
+
+// GET /api/auth/users : every member of this tenant
+router.get('/users', requireAuth, requirePermission('users', 'read'), async (req, res) => {
+  try {
+    const User = getUserModel(req.tenantDb);
+    const users = await User.find().sort({ createdAt: -1 });
+    return res.json({ users });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
+
+// PATCH /api/auth/users/:id/role  body: { role, outletId? }
+router.patch('/users/:id/role', requireAuth, requirePermission('users', 'update'), async (req, res) => {
+  try {
+    const User = getUserModel(req.tenantDb);
+    const nextRole = normalizeRole(req.body && req.body.role, null);
+    if (!nextRole) {
+      return res.status(400).json({ message: `Role must be one of: ${ROLES.join(', ')}` });
+    }
+    if (!/^[0-9a-fA-F]{24}$/.test(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user id' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ message: 'User not found' });
+
+    if (String(target._id) === callerIdOf(req)) {
+      return res.status(400).json({ message: 'You cannot change your own role' });
+    }
+
+    if (target.role === 'admin' && nextRole !== 'admin') {
+      const admins = await User.countDocuments({ role: 'admin' });
+      if (admins <= 1) {
+        return res.status(400).json({ message: 'A tenant must keep at least one admin' });
+      }
+    }
+
+    if (nextRole === 'manager' && !target.outletId) {
+      if (!req.body.outletId) {
+        return res.status(400).json({ message: 'A manager must be assigned to an outlet (outletId)' });
+      }
+      target.outletId = req.body.outletId;
+    }
+
+    target.role = nextRole;
+    await target.save();
+    return res.json({ message: 'Role updated', user: target });
+  } catch (err) {
+    return handleError(res, err);
+  }
+});
 
 module.exports = router;
+const { ROLES } = getUserModel;
+
+// Returns a clean lowercase role, the fallback when empty, or null if invalid.
+function normalizeRole(value, fallback = 'viewer') {
+  if (value === undefined || value === null || value === '') return fallback;
+  const role = String(value).trim().toLowerCase();
+  return ROLES.includes(role) ? role : null;
+}
