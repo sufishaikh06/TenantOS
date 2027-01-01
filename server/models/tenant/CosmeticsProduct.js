@@ -56,6 +56,9 @@ const cosmeticsProductSchema = new mongoose.Schema(
             type: String,
             required: true,
         },
+        domain: { type: String, default: 'cosmetics', enum: ['cosmetics'] },
+        stock: { type: Number, min: 0, default: 0 },
+        status: { type: String, default: 'Active' },
         description: {
             type: String,
             default: '',

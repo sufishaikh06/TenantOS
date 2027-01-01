@@ -16,7 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { EDUCATION_TENANTS } from "./educationMockData";
-import { createEducationBatch, fetchEducationWorkspace } from "./educationApi";
+import { createEducationBatch, deleteEducationBatch, fetchEducationWorkspace, fetchMyPermissions, hasEduPermission, updateEducationBatch } from "./educationApi";
+import { getActiveTenant, getStoredTenantSubdomain, getTenantSubdomain, getStoredUser } from "../../api.js";
 
 const statusStyles = {
   Live: "bg-[#E4F3EC] text-[#26734D]",
@@ -60,12 +61,13 @@ function StatusPill({ status }) {
 }
 
 function KpiCard({ icon: Icon, label, value, detail }) {
+  const safeValue = value == null || Number.isNaN(Number(value)) ? 0 : value;
   return (
-    <article className="rounded-2xl border border-[#D0E1F2] bg-white p-5 shadow-[0_8px_24px_rgba(34,58,94,0.05)]">
+    <article className="rounded-2xl border border-[#D0E1F2] bg-[var(--kpi-card-bg,#fff)] p-5 shadow-[0_8px_24px_rgba(34,58,94,0.05)] dark:bg-[#172A43]">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-[#526B87]">{label}</p>
-          <p className="mt-3 text-2xl font-extrabold tracking-tight text-[#223A5E]">{value}</p>
+          <p className="mt-3 text-2xl font-extrabold tracking-tight text-[#223A5E] dark:text-white">{safeValue}</p>
           <p className="mt-1 text-xs font-medium text-[#6E9ECC]">{detail}</p>
         </div>
         <div className="rounded-xl bg-[#F3F8FD] p-3 text-[#4D79A8]"><Icon size={21} strokeWidth={2.2} /></div>
@@ -74,9 +76,12 @@ function KpiCard({ icon: Icon, label, value, detail }) {
   );
 }
 
-function EducationDashboard({ role: initialRole = "Admin" }) {
-  const [activeTenantKey, setActiveTenantKey] = useState("pw");
-  const [role, setRole] = useState(initialRole === "Manager" ? "Manager" : "Admin");
+function EducationDashboard() {
+  const storedTenant = getActiveTenant() || {};
+  const storedUser = getStoredUser() || {};
+  const initialTenantKey = storedTenant.subdomain || getTenantSubdomain() || getStoredTenantSubdomain() || "";
+  const [activeTenantKey, setActiveTenantKey] = useState(initialTenantKey);
+  const [role] = useState(storedUser.role || "Viewer");
   const [batchSearch, setBatchSearch] = useState("");
   const [batchCategory, setBatchCategory] = useState("All");
   const [facultySearch, setFacultySearch] = useState("");
@@ -87,6 +92,9 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sourceStatus, setSourceStatus] = useState({ source: "fallback", reason: "Loading workspace data" });
   const [feedback, setFeedback] = useState(null);
+  const [permissions, setPermissions] = useState([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [permissionError, setPermissionError] = useState("");
   const [tenantBatches, setTenantBatches] = useState(() => ({
     pw: [...EDUCATION_TENANTS.pw.batches],
     unacademy: [...EDUCATION_TENANTS.unacademy.batches],
@@ -100,9 +108,9 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
     unacademy: EDUCATION_TENANTS.unacademy.kpis.avgAttendance,
   }));
 
-  const tenant = EDUCATION_TENANTS[activeTenantKey];
-  const batches = tenantBatches[activeTenantKey];
-  const faculty = tenantFaculty[activeTenantKey];
+  const tenant = { ...(EDUCATION_TENANTS[activeTenantKey] || {}), ...storedTenant, subdomain: storedTenant.subdomain || activeTenantKey, name: storedTenant.name || EDUCATION_TENANTS[activeTenantKey]?.name || "Education Workspace" };
+  const batches = tenantBatches[activeTenantKey] || [];
+  const faculty = tenantFaculty[activeTenantKey] || [];
 
   const loadWorkspace = async (subdomain, { refresh = false } = {}) => {
     if (refresh) setIsRefreshing(true);
@@ -123,6 +131,10 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
   };
 
   useEffect(() => {
+    if (!activeTenantKey) {
+      setIsLoading(false);
+      return undefined;
+    }
     const controller = new AbortController();
     setIsLoading(true);
     setSourceStatus({ source: "fallback", reason: "Loading workspace data" });
@@ -140,12 +152,34 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
     return () => controller.abort();
   }, [activeTenantKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyPermissions().then((payload) => {
+      if (cancelled) return;
+      setPermissions(Array.isArray(payload.permissions) ? payload.permissions : []);
+      setPermissionError("");
+      setPermissionsLoaded(true);
+    }).catch((error) => {
+      if (cancelled) return;
+      setPermissions([]);
+      setPermissionError(error.status === 403 ? "Access denied: your workspace role is disabled." : "Workspace permissions could not be loaded. Write actions are disabled.");
+      setPermissionsLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   const kpis = useMemo(() => ({
     activeBatches: batches.filter((batch) => ["Live", "Active"].includes(batch.status)).length,
     totalStudents: batches.reduce((total, batch) => total + Number(batch.enrolled || 0), 0),
     activeFaculty: faculty.filter((member) => !["On Leave", "Inactive"].includes(member.status)).length,
     avgAttendance: tenantAttendance[activeTenantKey],
   }), [activeTenantKey, batches, faculty, tenantAttendance]);
+  const canRead = hasEduPermission(permissions, "education", "read", "*");
+  const canCreateBatch = permissionsLoaded && !permissionError && hasEduPermission(permissions, "education", "create", "batch");
+  const canUpdateBatch = permissionsLoaded && !permissionError && hasEduPermission(permissions, "education", "update", "batch");
+  const canDeleteBatch = permissionsLoaded && !permissionError && hasEduPermission(permissions, "education", "delete", "batch");
+  const canUpdateFaculty = permissionsLoaded && !permissionError && hasEduPermission(permissions, "education", "update", "faculty");
+  const readOnly = permissionsLoaded && canRead && !canCreateBatch && !canUpdateBatch && !canDeleteBatch && !canUpdateFaculty;
 
   const categories = useMemo(() => ["All", ...new Set(batches.map((batch) => batch.examCategory))], [batches]);
   const filteredBatches = useMemo(() => {
@@ -164,7 +198,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
 
   const addBatch = async (event) => {
     event.preventDefault();
-    if (isSubmitting || !newBatch.name.trim() || !newBatch.leadFaculty.trim() || !newBatch.schedule.trim()) return;
+    if (!canCreateBatch || !activeTenantKey || isSubmitting || !newBatch.name.trim() || !newBatch.leadFaculty.trim() || !newBatch.schedule.trim()) return;
     const batch = {
       ...newBatch,
       id: `${activeTenantKey}-${Date.now()}`,
@@ -184,14 +218,12 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
       setNewBatch(initialBatch);
       setShowNewBatch(false);
     } else {
-      setFeedback({ type: "error", message: `${result.error}. Batch kept as a local preview.` });
-      setTenantBatches((current) => ({ ...current, [activeTenantKey]: [result.batch, ...current[activeTenantKey]] }));
-      setNewBatch(initialBatch);
-      setShowNewBatch(false);
+      setFeedback({ type: "error", message: result.error });
     }
   };
 
   const toggleFacultyStatus = (id) => {
+    if (!canUpdateFaculty) return;
     setTenantFaculty((current) => ({
       ...current,
       [activeTenantKey]: current[activeTenantKey].map((member) => (
@@ -199,6 +231,23 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
       )),
     }));
     setFeedback({ type: "info", message: "Faculty status changed locally; it will be saved when workspace status updates are supported." });
+  };
+
+  const updateBatchStatus = async (batch) => {
+    if (!canUpdateBatch) return;
+    const nextStatus = batch.status === "Live" ? "Upcoming" : "Live";
+    const result = await updateEducationBatch(activeTenantKey, batch.id, { status: nextStatus });
+    if (!result.ok) return setFeedback({ type: "error", message: result.error });
+    setTenantBatches((current) => ({ ...current, [activeTenantKey]: current[activeTenantKey].map((item) => item.id === batch.id ? { ...item, status: nextStatus } : item) }));
+    setFeedback({ type: "success", message: "Batch status updated." });
+  };
+
+  const removeBatch = async (batch) => {
+    if (!canDeleteBatch) return;
+    const result = await deleteEducationBatch(activeTenantKey, batch.id);
+    if (!result.ok) return setFeedback({ type: "error", message: result.error });
+    setTenantBatches((current) => ({ ...current, [activeTenantKey]: current[activeTenantKey].filter((item) => item.id !== batch.id) }));
+    setFeedback({ type: "success", message: "Batch deleted." });
   };
 
   const switchTenant = (key) => {
@@ -219,7 +268,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[#D0E1F2]">Education workspace</span>
-                 <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain}.localhost</span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{tenant.subdomain ? `${tenant.subdomain}.localhost:5173` : "Tenant workspace"}</span>
                  <span title={sourceStatus.reason || "Connected to the workspace API"} className={`rounded-full px-3 py-1 text-xs font-bold ${sourceStatus.source === "live" ? "bg-[#E4F3EC] text-[#26734D]" : "bg-[#FFF4D8] text-[#8B6417]"}`}>
                    {sourceStatus.source === "live" ? "Live API" : "Demo Fallback"}
                  </span>
@@ -228,28 +277,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
               <p className="mt-2 max-w-2xl text-sm text-[#D0E1F2] sm:text-base">{tenant.tagline}</p>
             </div>
             <div className="flex flex-col items-start gap-4 xl:items-end">
-              <div className="flex rounded-xl border border-white/15 bg-white/10 p-1" aria-label="Tenant switcher">
-                {Object.values(EDUCATION_TENANTS).map((option) => (
-                  <button
-                    key={option.subdomain}
-                    type="button"
-                    onClick={() => switchTenant(option.subdomain)}
-                    className={`rounded-lg px-3 py-2 text-xs font-bold transition sm:px-4 ${activeTenantKey === option.subdomain ? "bg-white text-[#223A5E] shadow-sm" : "text-[#D0E1F2] hover:bg-white/10"}`}
-                  >
-                    {option.name}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-[#D0E1F2]">Workspace role</span>
-                <div className="flex rounded-lg border border-white/15 bg-white/10 p-1">
-                  {["Admin", "Manager"].map((option) => (
-                    <button key={option} type="button" onClick={() => setRole(option)} className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${role === option ? "bg-[#6E9ECC] text-white" : "text-[#D0E1F2] hover:bg-white/10"}`}>
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
+               <span className="rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold">{role}</span>
               <button type="button" onClick={() => loadWorkspace(activeTenantKey, { refresh: true })} disabled={isRefreshing} title={sourceStatus.reason || "Refresh workspace data"} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh</button>
             </div>
           </div>
@@ -262,9 +290,9 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
            <KpiCard icon={Activity} label="Avg. Live Attendance" value={kpis.avgAttendance} detail="Across active sessions" />
          </div>
 
-         {(isLoading || feedback) && (
+          {(permissionError || readOnly || isLoading || feedback) && (
            <div className={`mt-4 rounded-xl border px-4 py-3 text-sm font-semibold ${feedback?.type === "error" ? "border-[#F2C9C9] bg-[#FFF4F4] text-[#A33B3B]" : feedback?.type === "success" ? "border-[#BEE4CF] bg-[#F1FBF5] text-[#26734D]" : "border-[#D0E1F2] bg-[#EAF3FB] text-[#355982]"}`} role="status">
-             {isLoading ? "Loading workspace data..." : feedback.message}
+              {permissionError || (readOnly ? "Read-only access: education records can be viewed but not changed." : isLoading ? "Loading workspace data..." : feedback.message)}
            </div>
          )}
 
@@ -280,7 +308,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
               <div className="flex items-center gap-2"><BookOpen size={19} className="text-[#4D79A8]" /><h2 className="text-lg font-extrabold">Batch management</h2></div>
               <p className="mt-1 text-sm text-[#526B87]">Track enrollment and live learning operations.</p>
             </div>
-            {role === "Admin" && <button type="button" onClick={() => setShowNewBatch(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#355982]"><Plus size={17} /> New Batch</button>}
+             {canCreateBatch && <button type="button" onClick={() => setShowNewBatch(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#223A5E] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#355982]"><Plus size={17} /> New Batch</button>}
           </div>
           <div className="flex flex-col gap-3 border-b border-[#D0E1F2] bg-[#FAFCFE] p-4 sm:flex-row sm:items-center">
             <label className="relative min-w-0 flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6E9ECC]" /><input value={batchSearch} onChange={(event) => setBatchSearch(event.target.value)} placeholder="Search batch or lead faculty" className="w-full rounded-xl border border-[#D0E1F2] bg-white py-2.5 pl-10 pr-4 text-sm text-[#223A5E] outline-none transition placeholder:text-[#8AA4BF] focus:border-[#4D79A8] focus:ring-2 focus:ring-[#D0E1F2]" /></label>
@@ -294,7 +322,7 @@ function EducationDashboard({ role: initialRole = "Admin" }) {
 
         <section className="mt-6 rounded-2xl border border-[#D0E1F2] bg-white shadow-[0_8px_24px_rgba(34,58,94,0.05)]">
           <div className="flex flex-col gap-4 border-b border-[#D0E1F2] p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between"><div><div className="flex items-center gap-2"><GraduationCap size={20} className="text-[#4D79A8]" /><h2 className="text-lg font-extrabold">Faculty roster &amp; workload</h2></div><p className="mt-1 text-sm text-[#526B87]">Monitor teaching capacity and availability.</p></div><label className="relative w-full lg:w-64"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6E9ECC]" /><input value={facultySearch} onChange={(event) => setFacultySearch(event.target.value)} placeholder="Search faculty or subject" className="w-full rounded-xl border border-[#D0E1F2] bg-white py-2.5 pl-10 pr-4 text-sm text-[#223A5E] outline-none transition placeholder:text-[#8AA4BF] focus:border-[#4D79A8] focus:ring-2 focus:ring-[#D0E1F2]" /></label></div>
-          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{filteredFaculty.map((member) => { const workload = Math.round((member.weeklyHours / member.maxHours) * 100); return <article key={member.id} className="rounded-xl border border-[#D0E1F2] bg-[#FCFEFF] p-4"><div className="flex items-start justify-between gap-2"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D0E1F2] text-sm font-extrabold text-[#355982]">{member.name.split(" ").slice(-2).map((part) => part[0]).join("")}</div>{role === "Admin" ? <button type="button" onClick={() => toggleFacultyStatus(member.id)} title="Toggle faculty availability" className="rounded-lg p-1.5 text-[#6E9ECC] transition hover:bg-[#F3F8FD] hover:text-[#223A5E]"><ArrowUpRight size={16} /></button> : null}</div><h3 className="mt-3 text-sm font-extrabold text-[#223A5E]">{member.name}</h3><p className="mt-1 text-xs font-semibold text-[#6E9ECC]">{member.subject}</p><div className="mt-4 flex items-center justify-between"><span className="text-xs font-semibold text-[#526B87]">{member.assignedBatches} batches</span><span className="text-xs font-bold text-[#8B6417]">★ {member.rating}</span></div><div className="mt-4 flex items-center justify-between text-xs font-bold text-[#526B87]"><span>Weekly load</span><span>{member.weeklyHours}h / {member.maxHours}h</span></div><div className="mt-2"><ProgressBar value={member.weeklyHours} max={member.maxHours} tone={workload >= 90 ? "bg-[#C47770]" : "bg-[#6E9ECC]"} /></div><div className="mt-4"><StatusPill status={member.status} /></div></article>; })}</div>
+          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{filteredFaculty.map((member) => { const workload = Math.round((member.weeklyHours / member.maxHours) * 100); return <article key={member.id} className="rounded-xl border border-[#D0E1F2] bg-[#FCFEFF] p-4"><div className="flex items-start justify-between gap-2"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#D0E1F2] text-sm font-extrabold text-[#355982]">{member.name.split(" ").slice(-2).map((part) => part[0]).join("")}</div>{canUpdateFaculty ? <button type="button" onClick={() => toggleFacultyStatus(member.id)} title="Toggle faculty availability" className="rounded-lg p-1.5 text-[#6E9ECC] transition hover:bg-[#F3F8FD] hover:text-[#223A5E]"><ArrowUpRight size={16} /></button> : null}</div><h3 className="mt-3 text-sm font-extrabold text-[#223A5E]">{member.name}</h3><p className="mt-1 text-xs font-semibold text-[#6E9ECC]">{member.subject}</p><div className="mt-4 flex items-center justify-between"><span className="text-xs font-semibold text-[#526B87]">{member.assignedBatches} batches</span><span className="text-xs font-bold text-[#8B6417]">★ {member.rating}</span></div><div className="mt-4 flex items-center justify-between text-xs font-bold text-[#526B87]"><span>Weekly load</span><span>{member.weeklyHours}h / {member.maxHours}h</span></div><div className="mt-2"><ProgressBar value={member.weeklyHours} max={member.maxHours} tone={workload >= 90 ? "bg-[#C47770]" : "bg-[#6E9ECC]"} /></div><div className="mt-4"><StatusPill status={member.status} /></div></article>; })}</div>
           {filteredFaculty.length === 0 && <div className="p-10 text-center text-sm text-[#526B87]">No faculty match your search.</div>}
         </section>
 

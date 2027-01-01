@@ -1,9 +1,9 @@
-
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import Sidebar from '../../components/Sidebar';
-import { getAuthToken } from '../../api';
+import api, { getActiveTenant, getStoredUser } from '../../api.js';
+import { usePermissions } from '../../context/PermissionContext';
 
 const initialForm = {
   id: '',
@@ -18,8 +18,23 @@ const initialForm = {
   sellingPrice: '',
 };
 
-function CosmeticsDashboard({ role = 'Manager' }) {
+function getErrorMessage(error, fallback) {
+  return (
+    error?.response?.data?.message ||
+    error?.message ||
+    fallback
+  );
+}
+
+function CosmeticsDashboard({ role = 'Viewer' }) {
   const location = useLocation();
+  const storedUser = getStoredUser() || {};
+  const activeTenant = getActiveTenant();
+  const {
+    hasPermission,
+    role: permissionRole,
+    loading: permissionsLoading,
+  } = usePermissions();
 
   const currentPath = location.pathname.replace(/\/+$/, '');
   const currentSection =
@@ -30,75 +45,95 @@ function CosmeticsDashboard({ role = 'Manager' }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tenant, setTenant] = useState(null);
+  const [tenant, setTenant] = useState(activeTenant || null);
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState(null);
   const [editingProductId, setEditingProductId] = useState(null);
   const [formMessage, setFormMessage] = useState('');
   const [formError, setFormError] = useState('');
 
-  const tenantHeaders = {
-    'x-tenant-subdomain': import.meta.env.VITE_TENANT_SUBDOMAIN,
-  };
+  const effectiveRole = String(
+    permissionRole || storedUser.role || role || 'Viewer'
+  );
+  const displayRole =
+    effectiveRole.charAt(0).toUpperCase() +
+    effectiveRole.slice(1).toLowerCase();
 
-  // Fetch tenant configuration
+  const canRead = hasPermission('cosmetics', 'read', '*');
+  const canCreate = hasPermission('cosmetics', 'create', 'product');
+  const canUpdate = hasPermission('cosmetics', 'update', '*');
+  const canDelete = hasPermission('cosmetics', 'delete', '*');
+
+  // Load tenant branding through the shared API client.
   useEffect(() => {
+    let cancelled = false;
+
     const fetchTenant = async () => {
       try {
-        const response = await fetch(
-          'http://localhost:5000/api/tenant/public-config',
-          { headers: tenantHeaders }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            result.message || 'Failed to fetch tenant details.'
-          );
+        const response = await api.get('/tenant/public-config');
+        if (!cancelled) {
+          setTenant(response.data?.tenant || response.data || activeTenant || null);
         }
-
-        setTenant(result.tenant);
       } catch (err) {
-        console.error('Tenant configuration error:', err.message);
+        console.error(
+          'Tenant configuration error:',
+          getErrorMessage(err, 'Failed to fetch tenant details.')
+        );
       }
     };
 
     fetchTenant();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Fetch live Cosmetics products
+  // Load products from the tenant-scoped workspace API.
   useEffect(() => {
+    let cancelled = false;
+
     const fetchProducts = async () => {
       try {
-        const response = await fetch(
-          'http://localhost:5000/api/workspace/items',
-          { headers: tenantHeaders }
-        );
+        const response = await api.get('/workspace/items');
+        const payload = response.data;
+        const items = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.items)
+            ? payload.items
+            : Array.isArray(payload)
+              ? payload
+              : [];
 
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(result.message || 'Failed to fetch products.');
+        if (!cancelled) {
+          setProducts(items);
+          setError('');
         }
-
-        setProducts(Array.isArray(result.data) ? result.data : []);
       } catch (err) {
-        setError(err.message || 'Unable to connect to the server.');
+        if (!cancelled) {
+          setError(getErrorMessage(err, 'Unable to load Cosmetics products.'));
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchProducts();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Handle product editing
   const handleEdit = (product) => {
+    if (!canUpdate) return;
+
     const variant = product.variants?.[0] || {};
 
     setEditingProductId(product.id);
-
     setForm({
       id: product.id || '',
       name: product.name || '',
@@ -116,7 +151,6 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     setFormError('');
   };
 
-  // Handle form field changes
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -129,27 +163,20 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     setFormError('');
   };
 
-  // Add a new product or update an existing product
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    const isEditing = Boolean(editingProductId);
+    if (isEditing ? !canUpdate : !canCreate) {
+      setFormError('You do not have permission to perform this action.');
+      return;
+    }
 
     setSubmitting(true);
     setFormMessage('');
     setFormError('');
 
     try {
-      const newVariant = {
-        variantId: form.variantId.trim(),
-        sku: form.sku.trim(),
-        size: form.size.trim(),
-        shade: form.shade.trim(),
-        sellingPrice: Number(form.sellingPrice),
-        isActive: true,
-      };
-
-      const isEditing = Boolean(editingProductId);
-      const token = getAuthToken();
-
       const productData = {
         name: form.name.trim(),
         brandId: form.brandId.trim(),
@@ -157,64 +184,117 @@ function CosmeticsDashboard({ role = 'Manager' }) {
         description: form.description.trim(),
       };
 
-      const response = await fetch(
-        isEditing
-          ? `http://localhost:5000/api/workspace/items/${editingProductId}`
-          : 'http://localhost:5000/api/workspace/items',
-        {
-          method: isEditing ? 'PATCH' : 'POST',
-          headers: {
-            ...tenantHeaders,
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify(
-            isEditing
-              ? productData
-              : {
-                  ...productData,
-                  id: form.id.trim(),
-                  variants: [newVariant],
-                }
-          ),
+      if (!productData.name || !productData.brandId || !productData.categoryId) {
+        throw new Error('Please complete all required product fields.');
+      }
+
+      let response;
+
+      if (isEditing) {
+        response = await api.patch(
+          `/workspace/items/${encodeURIComponent(editingProductId)}`,
+          productData
+        );
+      } else {
+        const sellingPrice = Number(form.sellingPrice);
+
+        if (
+          !form.id.trim() ||
+          !form.variantId.trim() ||
+          !form.sku.trim() ||
+          !form.size.trim() ||
+          form.sellingPrice === '' ||
+          !Number.isFinite(sellingPrice) ||
+          sellingPrice < 0
+        ) {
+          throw new Error('Please complete all required product and variant fields.');
         }
-      );
 
-      const result = await response.json();
+        response = await api.post('/workspace/items', {
+          ...productData,
+          id: form.id.trim(),
+          variants: [
+            {
+              variantId: form.variantId.trim(),
+              sku: form.sku.trim(),
+              size: form.size.trim(),
+              shade: form.shade.trim(),
+              sellingPrice,
+              isActive: true,
+            },
+          ],
+        });
+      }
 
-      if (!response.ok) {
-        throw new Error(result.message || 'Unable to save product.');
+      const savedProduct = response.data?.data || response.data?.item;
+
+      if (!savedProduct) {
+        throw new Error('The server did not return the saved product.');
       }
 
       if (isEditing) {
         setProducts((previous) =>
           previous.map((product) =>
-            product.id === editingProductId ? result.data : product
+            product.id === editingProductId ? savedProduct : product
           )
         );
-
-        setFormMessage('Product updated successfully!');
+        setFormMessage('Product updated successfully.');
       } else {
-        setProducts((previous) => [result.data, ...previous]);
-
-        setFormMessage('Product created successfully!');
+        setProducts((previous) => [
+          savedProduct,
+          ...previous.filter((product) => product.id !== savedProduct.id),
+        ]);
+        setFormMessage('Product created successfully.');
       }
 
       setForm(initialForm);
       setEditingProductId(null);
+      setError('');
     } catch (err) {
-      setFormError(err.message || 'Unable to save product.');
+      setFormError(getErrorMessage(err, 'Unable to save product.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Cancel product editing
   const handleCancelEdit = () => {
     setForm(initialForm);
     setEditingProductId(null);
     setFormMessage('');
     setFormError('');
+  };
+
+  const handleDelete = async (product) => {
+    if (!canDelete || !product?.id) return;
+
+    const confirmed = window.confirm(
+      `Delete product "${product.name || product.id}"? This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingProductId(product.id);
+    setFormMessage('');
+    setFormError('');
+
+    try {
+      await api.delete(
+        `/workspace/items/${encodeURIComponent(product.id)}`
+      );
+      setProducts((previous) =>
+        previous.filter((item) => item.id !== product.id)
+      );
+
+      if (editingProductId === product.id) {
+        setForm(initialForm);
+        setEditingProductId(null);
+      }
+
+      setFormMessage('Product deleted successfully.');
+    } catch (err) {
+      setFormError(getErrorMessage(err, 'Unable to delete product.'));
+    } finally {
+      setDeletingProductId(null);
+    }
   };
 
   // Calculate live dashboard metrics
@@ -300,15 +380,16 @@ function CosmeticsDashboard({ role = 'Manager' }) {
     <div className="min-h-screen bg-[var(--bg-canvas)]">
       <Navbar
         companyName={companyName}
-        userName="Noor"
-        role={role}
+        userName={storedUser.name || storedUser.email || 'User'}
+        role={displayRole}
         subdomain={subdomain}
         logoUrl={logoUrl}
       />
 
       <div className="flex">
         <Sidebar
-          role={role}
+          role={displayRole}
+          domain="cosmetics"
           companyName={companyName}
           subdomain={subdomain}
           logoUrl={logoUrl}
@@ -325,6 +406,16 @@ function CosmeticsDashboard({ role = 'Manager' }) {
             </p>
           </div>
 
+          {permissionsLoading ? (
+            <p className="mt-8 rounded-lg bg-white p-5 text-gray-600 shadow-sm">
+              Checking your permissions...
+            </p>
+          ) : !canRead ? (
+            <p className="mt-8 rounded-lg bg-red-50 p-5 text-red-700">
+              You do not have permission to view the Cosmetics workspace.
+            </p>
+          ) : (
+            <>
           {/* Dashboard Summary Cards */}
           {currentSection === 'dashboard' && (
             <>
@@ -432,6 +523,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
           {currentSection === 'products' && (
             <>
               {/* Product Creation and Editing Form */}
+              {(canCreate || canUpdate) && (
               <section className="mt-8 rounded-xl border border-[var(--color-pale-blue)] bg-white p-6 shadow-sm">
                 <h2 className="mb-5 text-2xl font-bold text-[var(--color-navy)]">
                   {editingProductId ? 'Edit Product' : 'Add New Product'}
@@ -620,7 +712,7 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                   <div className="mt-6 flex flex-wrap gap-3">
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitting || (editingProductId ? !canUpdate : !canCreate)}
                       className="rounded-lg bg-[var(--color-navy)] px-6 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50"
                     >
                       {submitting
@@ -643,6 +735,22 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                   </div>
                 </form>
               </section>
+              )}
+
+              {(formMessage || formError) && !(canCreate || canUpdate) && (
+                <div className="mt-6">
+                  {formMessage && (
+                    <p className="rounded-lg bg-green-50 p-3 text-green-700">
+                      {formMessage}
+                    </p>
+                  )}
+                  {formError && (
+                    <p className="rounded-lg bg-red-50 p-3 text-red-600">
+                      {formError}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Cosmetics Products List */}
               <section className="mt-10">
@@ -669,8 +777,8 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                           <th className="p-4">Category ID</th>
                           <th className="p-4">Description</th>
 
-                          {role === 'Admin' && (
-                            <th className="p-4">Action</th>
+                          {(canUpdate || canDelete) && (
+                            <th className="p-4">Actions</th>
                           )}
                         </tr>
                       </thead>
@@ -689,15 +797,31 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                               {product.description || '-'}
                             </td>
 
-                            {role === 'Admin' && (
+                            {(canUpdate || canDelete) && (
                               <td className="p-4">
-                                <button
-                                  type="button"
-                                  onClick={() => handleEdit(product)}
-                                  className="rounded-lg bg-[var(--color-navy)] px-4 py-2 text-white hover:opacity-90"
-                                >
-                                  Edit
-                                </button>
+                                <div className="flex flex-wrap gap-2">
+                                  {canUpdate && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEdit(product)}
+                                      className="rounded-lg bg-[var(--color-navy)] px-4 py-2 text-white hover:opacity-90"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDelete(product)}
+                                      disabled={deletingProductId === product.id}
+                                      className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
+                                    >
+                                      {deletingProductId === product.id
+                                        ? 'Deleting...'
+                                        : 'Delete'}
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             )}
                           </tr>
@@ -723,6 +847,8 @@ function CosmeticsDashboard({ role = 'Manager' }) {
                 This section is under development.
               </p>
             </section>
+          )}
+            </>
           )}
         </main>
       </div>

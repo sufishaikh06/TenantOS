@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { formatSubdomainDisplay } from '../api.js';
+
 function Navbar({
   companyName = 'ABC Cosmetics',
   userName = 'User',
@@ -5,6 +8,7 @@ function Navbar({
   subdomain = '',
   logoUrl = '',
 }) {
+  const isAdmin = ['admin', 'owner', 'superadmin'].includes(String(role || '').toLowerCase());
   return (
     <header className="flex items-center justify-between border-b border-[var(--color-pale-blue)] bg-white px-6 py-4 shadow-sm">
 
@@ -21,16 +25,12 @@ function Navbar({
 
         <div>
           <h1 className="text-xl font-bold text-[var(--color-navy)]">
-            TenantOS
+            {companyName || 'TenantOS'}
           </h1>
-
-          <p className="text-sm text-[var(--color-deep-blue)]">
-            {companyName}
-          </p>
 
           {subdomain && (
             <span className="mt-1 inline-block rounded-full bg-[var(--color-pale-blue)] px-3 py-1 text-xs font-medium text-[var(--color-navy)]">
-              {subdomain}
+              {formatSubdomainDisplay(subdomain)}
             </span>
           )}
         </div>
@@ -38,6 +38,8 @@ function Navbar({
 
       {/* User Information */}
       <div className="flex items-center gap-3">
+
+        {isAdmin && <Link to="/settings/branding" className="rounded-lg border border-[var(--color-pale-blue)] px-3 py-2 text-xs font-bold text-[var(--color-navy)] hover:bg-[var(--color-ice-white)]">Branding Settings</Link>}
 
         <div className="text-right">
           <p className="text-sm font-semibold text-[var(--color-navy)]">

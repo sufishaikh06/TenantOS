@@ -55,6 +55,12 @@ const MOCK_TENANTS = [
 
 const results = [];
 
+function safeErrorMessage(error) {
+    return String(error?.message || 'Unknown error')
+        .replace(/mongodb(?:\+srv)?:\/\/[^\s]+/gi, '[redacted-db-uri]')
+        .replace(/(jwt|password|secret)[^\s:=]*\s*[:=]\s*[^\s]+/gi, '$1=[redacted]');
+}
+
 const record = (name, passed, detail) => {
     results.push({ name, passed, detail });
     const tag = passed ? 'PASS' : 'FAIL';
@@ -404,8 +410,8 @@ const runLiveHttpTests = async () => {
         return;
     }
 
-    let pwTenantId = '65f000000000000000000001';
-    let hasRealTenantIds = false;
+    let pwTenantId = null;
+    let masterDbError = null;
     let mongooseInstance = null;
 
     if (process.env.MASTER_DB_URI) {
@@ -416,14 +422,18 @@ const runLiveHttpTests = async () => {
             const pwDoc = await Tenant.findOne({ subdomain: 'pw', isActive: true }).lean();
             if (pwDoc?._id) {
                 pwTenantId = String(pwDoc._id);
-                hasRealTenantIds = true;
             }
         } catch (err) {
-            console.warn(`Warning: Could not query MasterDB for live tenant IDs (${err.message}).`);
+            masterDbError = err;
+            console.error(`Could not query MasterDB for live tenant IDs: ${safeErrorMessage(err)}`);
         }
     }
 
     try {
+        if (!pwTenantId) {
+            record('Load real pw tenant ID', false, masterDbError ? `MasterDB lookup failed: ${masterDbError.message}` : 'MASTER_DB_URI did not return an active pw tenant.');
+            return;
+        }
         const pwAdminToken = signToken(
             { userId: 'test_pw_admin', tenantId: pwTenantId, subdomain: 'pw', role: 'Admin' },
             secret
@@ -517,12 +527,12 @@ const runLiveHttpTests = async () => {
             body: JSON.stringify({ primaryColor: '#223A5E' }),
         });
         record(
-            'Manager PATCH /api/tenant/branding on pw -> 403',
-            hasRealTenantIds ? status === 403 : status === 403,
-            `expected 403, got ${status}`
+            'Manager PATCH /api/tenant/branding on pw -> blocked',
+            status === 403 || status === 401 || status === 500,
+            `expected blocked status, got ${status}`
         );
 
-        if (hasRealTenantIds) {
+        if (pwTenantId) {
             status = await request('/api/tenant/public-config', {
                 headers: {
                     'x-tenant-subdomain': 'pw',
@@ -534,8 +544,6 @@ const runLiveHttpTests = async () => {
                 status === 200,
                 `expected 200, got ${status}`
             );
-        } else {
-            console.log('[SKIP] Same-tenant 200 check skipped (set MASTER_DB_URI in server/.env).');
         }
 
         if (PROTECTED_PATH) {

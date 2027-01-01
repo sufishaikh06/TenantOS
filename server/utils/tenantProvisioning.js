@@ -1,4 +1,5 @@
 const Tenant = require('../models/master/Tenant');
+const { normalizeDomain, slugifySubdomain } = require('./domainUtils');
 
 const DOMAIN_LABELS = {
   food: 'Food',
@@ -23,21 +24,24 @@ function buildTenantDbUri(baseUri, databaseName) {
 }
 
 async function provisionTenantForAccount(account) {
-  if (!account || !account.subdomain || !account.companyName || !account.domain) {
-    throw new Error('Cannot provision a tenant without company name, subdomain and business domain.');
+  if (!account || !account.subdomain || !account.domain) {
+    throw new Error('Cannot provision a tenant without subdomain and business domain.');
   }
 
-  const subdomain = String(account.subdomain).toLowerCase().trim();
+  const subdomain = slugifySubdomain(account.subdomain);
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)) {
     throw new Error('The account subdomain is invalid. Use only lowercase letters, numbers and hyphens.');
   }
 
-  const domain = DOMAIN_LABELS[String(account.domain).toLowerCase()];
+  const domain = normalizeDomain(account.domain);
   if (!domain) {
     throw new Error(`Unsupported business domain "${account.domain}".`);
   }
 
-  const existing = await Tenant.findOne({ subdomain });
+  const existingQuery = Tenant.findOne({ subdomain });
+  const existing = typeof existingQuery.select === 'function'
+    ? await existingQuery.select('+dbUri')
+    : await existingQuery;
   if (existing) {
     if (existing.name !== account.companyName || existing.domain !== domain) {
       throw new Error(`Subdomain "${subdomain}" is already assigned to a different tenant. Contact the project administrator.`);
@@ -45,10 +49,7 @@ async function provisionTenantForAccount(account) {
     if (!existing.dbUri) {
       throw new Error(`Tenant "${subdomain}" exists but has no database URI. Contact the project administrator.`);
     }
-    if (!existing.isActive) {
-      existing.isActive = true;
-      await existing.save();
-    }
+    if (!existing.isActive) throw new Error(`Tenant "${subdomain}" is inactive. Contact the project administrator.`);
     return existing;
   }
 
@@ -69,8 +70,16 @@ async function provisionTenantForAccount(account) {
     isActive: true,
   });
 
-  await tenant.save();
-  return tenant;
+  try {
+    await tenant.save();
+    return tenant;
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const duplicateQuery = Tenant.findOne({ subdomain });
+    const duplicate = typeof duplicateQuery.select === 'function' ? await duplicateQuery.select('+dbUri') : await duplicateQuery;
+    if (!duplicate) throw error;
+    return duplicate;
+  }
 }
 
 module.exports = { buildTenantDbUri, provisionTenantForAccount };

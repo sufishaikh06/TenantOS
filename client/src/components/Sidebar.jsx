@@ -1,24 +1,22 @@
 import { NavLink } from 'react-router-dom';
+import { formatSubdomainDisplay } from '../api.js';
 
 function Sidebar({
   role = 'Manager',
   companyName = 'Cosmetics Workspace',
   subdomain = '',
   logoUrl = '',
+  domain = 'cosmetics',
 }) {
   const menuItems = [
-    { label: 'Dashboard', path: '/dashboard/cosmetics', roles: ['Admin', 'Manager'] },
-    { label: 'Products', path: '/dashboard/cosmetics/products', roles: ['Admin', 'Manager'] },
-    { label: 'Inventory', path: '/dashboard/cosmetics/inventory', roles: ['Admin', 'Manager'] },
-    { label: 'Orders', path: '/dashboard/cosmetics/orders', roles: ['Admin', 'Manager'] },
-    { label: 'Customers', path: '/dashboard/cosmetics/customers', roles: ['Admin', 'Manager'] },
-    { label: 'Reports', path: '/dashboard/cosmetics/reports', roles: ['Admin', 'Manager'] },
-    { label: 'User Management', path: '/dashboard/cosmetics/users', roles: ['Admin'] },
-    { label: 'Branding Settings', path: '/dashboard/cosmetics/settings/branding', roles: ['Admin'] },
+    { label: 'Dashboard', path: `/dashboard/${domain}`, roles: ['Admin', 'Manager', 'Viewer'] },
+    { label: 'Branding Settings', path: '/settings/branding', roles: ['Admin'] },
   ];
 
+  const normalizedRole = String(role || '').toLowerCase();
   const visibleItems = menuItems.filter((item) =>
-    item.roles.includes(role)
+    item.roles.some((allowed) => allowed.toLowerCase() === normalizedRole)
+      || (['owner', 'superadmin'].includes(normalizedRole) && item.roles.includes('Admin'))
   );
 
   return (
@@ -41,7 +39,7 @@ function Sidebar({
 
         {subdomain && (
           <span className="mt-2 inline-block rounded-full bg-[var(--color-pale-blue)] px-3 py-1 text-xs text-[var(--color-navy)]">
-            {subdomain}
+            {formatSubdomainDisplay(subdomain)}
           </span>
         )}
 

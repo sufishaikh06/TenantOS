@@ -1,4 +1,6 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const Account = require('../models/master/Account');
 
 const ADMIN_ROLES = ['admin', 'owner', 'superadmin'];
 
@@ -9,7 +11,7 @@ const normalizeRole = (role) => String(role || '').toLowerCase().trim();
  * tenantId (and optional subdomain) matches the tenant resolved by resolveTenant.
  * Must run after resolveTenant so req.tenant is already populated.
  */
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
     try {
         if (!req.tenant || !req.tenant._id) {
             return res.status(400).json({
@@ -56,10 +58,10 @@ const authMiddleware = (req, res, next) => {
             });
         }
 
-        if (!decoded || !decoded.tenantId) {
+        if (!decoded || !decoded.tenantId || !decoded.subdomain) {
             return res.status(403).json({
                 success: false,
-                message: 'Access denied: token is missing tenantId scope.',
+                message: 'Cross-tenant access denied: token missing tenant scope',
             });
         }
 
@@ -69,7 +71,7 @@ const authMiddleware = (req, res, next) => {
         if (tokenTenantId !== resolvedTenantId) {
             return res.status(403).json({
                 success: false,
-                message: `Cross-tenant access denied: token does not belong to workspace "${req.tenant.subdomain}".`,
+                message: 'Cross-tenant access denied: tenant mismatch',
             });
         }
 
@@ -80,15 +82,44 @@ const authMiddleware = (req, res, next) => {
             if (tokenSubdomain !== resolvedSubdomain) {
                 return res.status(403).json({
                     success: false,
-                    message: `Cross-tenant access denied: subdomain mismatch for workspace "${req.tenant.subdomain}".`,
+                    message: 'Cross-tenant access denied: subdomain mismatch',
                 });
             }
         }
 
         req.user = {
-            ...decoded,
+            id: decoded.userId || decoded.accountId || decoded.id,
+            userId: decoded.userId,
+            accountId: decoded.accountId,
+            email: decoded.email,
+            name: decoded.name,
+            role: decoded.role,
+            tenantId: decoded.tenantId,
+            subdomain: decoded.subdomain,
+            domain: decoded.domain,
             normalizedRole: normalizeRole(decoded.role),
         };
+        if (mongoose.connection.readyState === 1) {
+            const accountId = req.user.accountId || req.user.userId;
+            if (!mongoose.Types.ObjectId.isValid(accountId)) {
+                return res.status(401).json({ success: false, message: 'Authenticated account is inactive.' });
+            }
+            let account;
+            try {
+                account = await Account.findById(accountId).select('+passwordHash').lean();
+            } catch {
+                return res.status(401).json({ success: false, message: 'Authenticated account is inactive.' });
+            }
+            if (!account || account.registrationStatus !== 'active' || account.isEmailVerified === false) {
+                return res.status(401).json({ success: false, message: 'Authenticated account is inactive.' });
+            }
+            if (String(account.tenantId) !== String(req.tenant._id) || String(account.subdomain).toLowerCase() !== String(req.tenant.subdomain).toLowerCase()) {
+                return res.status(403).json({ success: false, message: 'Cross-tenant access denied: account tenant mismatch' });
+            }
+            req.user.role = account.role || req.user.role;
+            req.user.email = account.email;
+            req.user.name = account.name || account.companyName || req.user.name;
+        }
         next();
     } catch (error) {
         console.error(`[AuthMiddleware] Unexpected verification error: ${error.message}`);
@@ -132,7 +163,7 @@ const requireRole = (...allowedRoles) => {
         if (!allowedSet.has(userRole)) {
             return res.status(403).json({
                 success: false,
-                message: `Forbidden: requires role [${normalizedAllowed.join(', ')}], but token has role "${userRole}".`,
+                message: `Insufficient role permissions: requires role [${normalizedAllowed.join(', ')}], but token has role "${userRole}".`,
             });
         }
 

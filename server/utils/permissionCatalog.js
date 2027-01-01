@@ -143,6 +143,7 @@ const validatePermissionRules = (rules) => {
 module.exports = {
     SUBJECTS,
     ACTIONS,
+    RESOURCE_PATTERN,
     SYSTEM_ROLES,
     ROLE_ALIASES,
     normalizeToken,

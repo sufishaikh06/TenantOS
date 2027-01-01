@@ -25,7 +25,11 @@ function normalizeHex(value) {
   if (!HEX_COLOR.test(input)) return null;
 
   if (input.length === 4) {
-    return `#${input.slice(1).split("").map((part) => part + part).join("")}`.toUpperCase();
+    return `#${input
+      .slice(1)
+      .split("")
+      .map((part) => part + part)
+      .join("")}`.toUpperCase();
   }
 
   return input.toUpperCase();
@@ -46,7 +50,8 @@ function readFile(file) {
     const reader = new FileReader();
 
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read the selected logo."));
+    reader.onerror = () =>
+      reject(new Error("Could not read the selected logo."));
 
     reader.readAsDataURL(file);
   });
@@ -68,9 +73,11 @@ export default function BrandingSettingsPage() {
     "";
 
   const [logoUrl, setLogoUrl] = useState(branding.logoUrl || "");
+
   const [primaryColor, setPrimaryColor] = useState(
     normalizeHex(branding.primaryColor) || DEFAULT_PRIMARY
   );
+
   const [brandName, setBrandName] = useState(
     branding.brandName || "Your workspace"
   );
@@ -104,13 +111,17 @@ export default function BrandingSettingsPage() {
 
     try {
       const parsed = new URL(value);
-      return parsed.protocol === "https:" || parsed.protocol === "http:";
+
+      return (
+        parsed.protocol === "https:" ||
+        parsed.protocol === "http:"
+      );
     } catch {
       return false;
     }
   }, [logoUrl]);
 
-  // Load existing branding from the tenant database.
+  // Load the saved branding for the active tenant.
   useEffect(() => {
     let active = true;
 
@@ -120,6 +131,7 @@ export default function BrandingSettingsPage() {
           type: "error",
           text: "Tenant workspace was not found. Please log in again.",
         });
+
         setIsLoading(false);
         return;
       }
@@ -148,10 +160,14 @@ export default function BrandingSettingsPage() {
         setPrimaryColor(savedBranding.primaryColor);
         setLogoFailed(false);
 
-        // Keep ThemeContext synchronized with the loaded database branding.
+        // Synchronize the saved branding cache.
         const key = `tenantos-branding:${tenantSubdomain.toLowerCase()}`;
 
-        window.localStorage.setItem(key, JSON.stringify(savedBranding));
+        window.localStorage.setItem(
+          key,
+          JSON.stringify(savedBranding)
+        );
+
         window.sessionStorage.setItem(
           "tenantos-session-branding",
           JSON.stringify(savedBranding)
@@ -168,7 +184,9 @@ export default function BrandingSettingsPage() {
             "Could not load the current workspace branding.",
         });
       } finally {
-        if (active) setIsLoading(false);
+        if (active) {
+          setIsLoading(false);
+        }
       }
     }
 
@@ -217,6 +235,7 @@ export default function BrandingSettingsPage() {
         type: "error",
         text: "Enter a valid HEX color, for example #223A5E.",
       });
+
       return;
     }
 
@@ -225,14 +244,16 @@ export default function BrandingSettingsPage() {
         type: "error",
         text: "Enter a valid logo URL or upload a supported image.",
       });
+
       return;
     }
 
-    if (brandName.length > 120) {
+    if (brandName.trim().length > 120) {
       setMessage({
         type: "error",
         text: "Workspace name must not exceed 120 characters.",
       });
+
       return;
     }
 
@@ -259,8 +280,11 @@ export default function BrandingSettingsPage() {
           status === 401
             ? "Your login session is missing or expired. Please log in again."
             : status === 403
-              ? serverMessage || "Only a tenant administrator can update branding."
-              : serverMessage || error.message || "Unable to save branding.",
+              ? serverMessage ||
+                "Only a tenant administrator can update branding."
+              : serverMessage ||
+                error.message ||
+                "Unable to save branding.",
       });
     } finally {
       setIsSaving(false);
@@ -300,7 +324,6 @@ export default function BrandingSettingsPage() {
   return (
     <main className="branding-settings-page min-h-screen px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
-
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <div>
             <Link
@@ -339,18 +362,19 @@ export default function BrandingSettingsPage() {
                 : "border-red-300 bg-red-50 text-red-700"
             }`}
           >
-            {message.type === "success" && <CheckCircle2 size={18} />}
+            {message.type === "success" && (
+              <CheckCircle2 size={18} />
+            )}
+
             {message.text}
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,.85fr)]">
-
           <form
             onSubmit={handleSave}
             className="branding-panel min-w-0 space-y-6 rounded-2xl border p-5 shadow-lg sm:p-7"
           >
-
             <section>
               <div className="mb-4 flex items-center gap-3">
                 <div className="rounded-xl p-3">
@@ -359,6 +383,7 @@ export default function BrandingSettingsPage() {
 
                 <div>
                   <h2 className="font-bold">Company logo</h2>
+
                   <p className="text-sm opacity-70">
                     Upload a logo or use a public image URL.
                   </p>
@@ -424,6 +449,7 @@ export default function BrandingSettingsPage() {
                 ) : (
                   <div className="text-center opacity-70">
                     <UploadCloud className="mx-auto mb-2" size={26} />
+
                     <p className="text-sm font-semibold">
                       {logoFailed
                         ? "Logo could not be loaded"
@@ -444,6 +470,7 @@ export default function BrandingSettingsPage() {
 
                 <div>
                   <h2 className="font-bold">Brand identity</h2>
+
                   <p className="text-sm opacity-70">
                     Customize your workspace name and primary color.
                   </p>
@@ -466,13 +493,15 @@ export default function BrandingSettingsPage() {
               />
 
               <div className="grid grid-cols-[90px_minmax(0,1fr)] items-end gap-4">
-
                 <label className="text-sm font-semibold">
                   Color picker
+
                   <input
                     type="color"
                     value={previewColor}
-                    onChange={(event) => setPrimaryColor(event.target.value)}
+                    onChange={(event) =>
+                      setPrimaryColor(event.target.value)
+                    }
                     className="mt-2 h-12 w-full cursor-pointer rounded-lg border p-1"
                   />
                 </label>
@@ -482,10 +511,13 @@ export default function BrandingSettingsPage() {
                   className="text-sm font-semibold"
                 >
                   HEX color
+
                   <input
                     id="primary-color"
                     value={primaryColor}
-                    onChange={(event) => setPrimaryColor(event.target.value)}
+                    onChange={(event) =>
+                      setPrimaryColor(event.target.value)
+                    }
                     placeholder="#223A5E"
                     maxLength={7}
                     className="mt-2 w-full rounded-xl border px-4 py-3 text-sm"
@@ -501,6 +533,7 @@ export default function BrandingSettingsPage() {
 
                 <div>
                   <p className="text-sm font-bold">Selected color</p>
+
                   <p className="text-sm opacity-70">
                     {normalizedColor || "Invalid HEX color"}
                   </p>
@@ -511,15 +544,24 @@ export default function BrandingSettingsPage() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 type="submit"
-                disabled={isLoading || isSaving || !normalizedColor || !validLogoUrl}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 font-bold text-white shadow"
+                disabled={
+                  isLoading ||
+                  isSaving ||
+                  !normalizedColor ||
+                  !validLogoUrl
+                }
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 font-bold text-white shadow disabled:opacity-50"
                 style={{ background: previewColor }}
               >
                 {isSaving ? (
-                  <LoaderCircle size={18} className="animate-spin" />
+                  <LoaderCircle
+                    size={18}
+                    className="animate-spin"
+                  />
                 ) : (
                   <Save size={18} />
                 )}
+
                 Save workspace branding
               </button>
 
@@ -537,11 +579,9 @@ export default function BrandingSettingsPage() {
               Branding is saved in the TenantOS MasterDB and restored
               automatically when users log in again.
             </p>
-
           </form>
 
           <aside className="branding-panel h-fit rounded-2xl border p-5 shadow-lg sm:p-7">
-
             <p className="text-xs font-bold uppercase tracking-widest opacity-70">
               Live preview
             </p>
@@ -555,10 +595,11 @@ export default function BrandingSettingsPage() {
             </p>
 
             <div className="mt-6 overflow-hidden rounded-2xl border">
-
               <div
                 className="flex items-center gap-3 p-5"
-                style={{ background: "var(--surface-soft, #EAF3FB)" }}
+                style={{
+                  background: "var(--surface-soft, #EAF3FB)",
+                }}
               >
                 <img
                   src={logoUrl || "/tenantos-logo.png"}
@@ -570,6 +611,7 @@ export default function BrandingSettingsPage() {
                   <p className="font-bold">
                     {brandName || "Your workspace"}
                   </p>
+
                   <p className="text-xs opacity-70">
                     {tenantSubdomain || "Tenant workspace"}
                   </p>
@@ -577,7 +619,6 @@ export default function BrandingSettingsPage() {
               </div>
 
               <div className="space-y-4 p-5">
-
                 <div>
                   <p className="mb-2 text-xs font-semibold opacity-70">
                     Primary action
@@ -602,6 +643,7 @@ export default function BrandingSettingsPage() {
                       className="h-12 w-12 rounded-xl"
                       style={{ background: previewColor }}
                     />
+
                     <strong>{previewColor}</strong>
                   </div>
                 </div>
@@ -622,11 +664,9 @@ export default function BrandingSettingsPage() {
                     Your selected brand color is previewed here.
                   </p>
                 </div>
-
               </div>
             </div>
           </aside>
-
         </div>
       </div>
     </main>

@@ -1,41 +1,51 @@
 const jwt = require('jsonwebtoken');
 const Tenant = require('../models/master/Tenant');
 const { getTenantConnection } = require('../utils/connectionManager');
+const { extractSubdomainFromHost, isValidSubdomain, sanitizeTenantForClient } = require('../utils/domainUtils');
 
 /**
  * Resolves the active tenant from the `x-tenant-subdomain` header
  * or request hostname, validates cross-tenant JWT claims when a Bearer
  * token is present, and attaches `req.tenant`, `req.tenantDb`, and `req.user`.
  */
-const resolveTenant = async (req, res, next) => {
+const resolveTenantInternal = async (req, res, next, attachDb = true) => {
   try {
-    const headerSubdomain = req.headers['x-tenant-subdomain'];
-    const host = (req.hostname || '').toLowerCase();
-    const hostParts = host.split('.');
-
-    // Supports `<tenant>.localhost` (2 parts) or `<tenant>.tenantos.com` (3+ parts)
-    let hostSubdomain = null;
-    if (hostParts.length === 2 && hostParts[1] === 'localhost' && hostParts[0] !== 'localhost') {
-      hostSubdomain = hostParts[0];
-    } else if (hostParts.length >= 3 && !['www', 'api'].includes(hostParts[0])) {
-      hostSubdomain = hostParts[0];
+    const headerPresent = Object.prototype.hasOwnProperty.call(req.headers, 'x-tenant-subdomain');
+    const normalizedHeader = String(req.headers['x-tenant-subdomain'] || '').toLowerCase().trim();
+    const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
+    const hostHeader = String(req.headers.host || req.hostname || '').toLowerCase();
+    const isTrustedLocalHost = hostHeader.startsWith('localhost') || hostHeader.startsWith('127.0.0.1') || hostHeader.endsWith('.localhost');
+    if (headerPresent && !isValidSubdomain(normalizedHeader)) {
+      return res.status(400).json({ success: false, message: 'Tenant subdomain is malformed.' });
     }
-
-    const subdomain = (headerSubdomain || hostSubdomain || '').toLowerCase().trim();
+    const configuredBaseDomain = String(process.env.TENANT_BASE_DOMAIN || process.env.BASE_DOMAIN || '').trim().toLowerCase();
+    const hostSubdomain = configuredBaseDomain
+      ? extractSubdomainFromHost(hostHeader)
+      : extractSubdomainFromHost(hostHeader);
+    if (isProduction && !hostSubdomain && !isTrustedLocalHost) {
+      return res.status(400).json({ success: false, message: 'A valid tenant workspace hostname is required.' });
+    }
+    if (normalizedHeader && hostSubdomain && normalizedHeader !== hostSubdomain) {
+      return res.status(403).json({ success: false, message: 'Tenant header does not match the request host.' });
+    }
+    const subdomain = normalizedHeader || hostSubdomain;
 
     if (!subdomain) {
       return res.status(400).json({
         success: false,
-        message: 'Tenant subdomain is required via x-tenant-subdomain header or subdomain host.',
+        message: 'Tenant subdomain is required.',
       });
     }
 
-    const tenant = await Tenant.findOne({ subdomain, isActive: true }).lean();
+    const tenantQuery = Tenant.findOne({ subdomain, isActive: true });
+    const tenant = typeof tenantQuery.select === 'function'
+      ? await tenantQuery.select('+dbUri').lean()
+      : await tenantQuery.lean();
 
-    if (!tenant) {
+    if (!tenant || tenant.isActive === false) {
       return res.status(404).json({
         success: false,
-        message: `No active tenant workspace found for subdomain "${subdomain}".`,
+        message: 'Tenant workspace not found or inactive.',
       });
     }
 
@@ -66,23 +76,25 @@ const resolveTenant = async (req, res, next) => {
       const tokenSubdomain = decoded.subdomain ? String(decoded.subdomain).toLowerCase().trim() : null;
       const resolvedTenantId = String(tenant._id);
 
-      const idMismatch = tokenTenantId && tokenTenantId !== resolvedTenantId;
-      const subdomainMismatch = tokenSubdomain && tokenSubdomain !== tenant.subdomain;
+      const idMismatch = tokenTenantId !== resolvedTenantId;
+      const subdomainMismatch = tokenSubdomain !== String(tenant.subdomain).toLowerCase();
 
-      if (idMismatch || subdomainMismatch || (!tokenTenantId && !tokenSubdomain)) {
+      if (!tokenTenantId || !tokenSubdomain) {
+        return res.status(403).json({ success: false, message: 'Cross-tenant access denied: token missing tenant scope' });
+      }
+      if (idMismatch) {
         return res.status(403).json({
           success: false,
-          message: `Cross-tenant access denied: token is not authorized for workspace "${tenant.subdomain}".`,
+          message: 'Cross-tenant access denied: tenant mismatch',
         });
       }
-
-      req.user = decoded;
+      if (subdomainMismatch) {
+        return res.status(403).json({ success: false, message: 'Cross-tenant access denied: subdomain mismatch' });
+      }
     }
 
-    const tenantDb = await getTenantConnection(tenant);
-
-    req.tenant = tenant;
-    req.tenantDb = tenantDb;
+    req.tenant = sanitizeTenantForClient(tenant);
+    if (attachDb) req.tenantDb = await getTenantConnection(tenant);
     next();
   } catch (error) {
     console.error(`[TenantResolver] Failed to resolve tenant: ${error.message}`);
@@ -93,5 +105,7 @@ const resolveTenant = async (req, res, next) => {
   }
 };
 
-module.exports = { resolveTenant };
+const resolveTenant = (req, res, next) => resolveTenantInternal(req, res, next, true);
+const resolveTenantRegistry = (req, res, next) => resolveTenantInternal(req, res, next, false);
 
+module.exports = { resolveTenant, resolveTenantRegistry };

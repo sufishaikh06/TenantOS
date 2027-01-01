@@ -9,6 +9,8 @@ const {
     ACTIONS,
     SYSTEM_ROLES,
     validatePermissionRules,
+    hasPermission,
+    ROLE_ALIASES,
 } = require('../utils/permissionCatalog');
 
 const router = express.Router();
@@ -108,7 +110,11 @@ router.post(
                 });
             }
 
-            const validation = validatePermissionRules(body.permissions || []);
+            if (SYSTEM_ROLES[slug] || ROLE_ALIASES[slug]) {
+                return res.status(409).json({ success: false, message: 'System role slugs are reserved. Modify the system role via PATCH /api/rbac/roles/:roleId.' });
+            }
+
+            const validation = validatePermissionRules(body.permissions === undefined ? [] : body.permissions);
             if (!validation.valid) {
                 return res.status(400).json({
                     success: false,
@@ -123,8 +129,8 @@ router.post(
                 slug,
                 description,
                 permissions: validation.normalized,
-                isSystem: Boolean(SYSTEM_ROLES[slug]),
-                isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+                isSystem: false,
+                isActive: body.isActive === undefined ? true : body.isActive,
             });
 
             return res.status(201).json({
@@ -202,10 +208,14 @@ router.patch(
                         errors: validation.errors,
                     });
                 }
+                if (existingRole.isSystem && existingRole.slug === 'admin' && !hasPermission(validation.normalized, 'roles', 'manage', '*')) {
+                    return res.status(400).json({ success: false, message: 'The system Admin role must retain roles:manage:* to prevent administrator lockout.' });
+                }
                 existingRole.permissions = validation.normalized;
             }
 
             if (body.isActive !== undefined) {
+                if (typeof body.isActive !== 'boolean') return res.status(400).json({ success: false, message: 'isActive must be a boolean.' });
                 if (existingRole.isSystem && existingRole.slug === 'admin' && body.isActive === false) {
                     return res.status(403).json({
                         success: false,
