@@ -9,6 +9,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const tenantAdminRoutes = require('./routes/tenantAdminRoutes');
 const rbacRoutes = require('./routes/rbacRoutes');
+const billingRoutes = require('./routes/billingRoutes');
 const { closeAllTenantConnections } = require('./utils/connectionManager');
 const mongoose = require('mongoose');
 
@@ -40,6 +41,7 @@ app.get('/api/health', (req, res) => {
     service: 'TenantOS Master API',
     timestamp: new Date().toISOString(),
     masterDbState: mongoose.connection.readyState,
+    masterDbName: mongoose.connection.name || null,
   });
 });
 
@@ -58,6 +60,7 @@ app.get('/api/tenant/public-config', resolveTenantRegistry, (req, res) => {
 
 app.use('/api/tenant', tenantAdminRoutes);
 app.use('/api/rbac', rbacRoutes);
+app.use('/api/billing', billingRoutes);
 
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ success: false, message: 'API route not found.' });

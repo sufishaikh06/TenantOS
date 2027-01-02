@@ -56,7 +56,15 @@ export default function SignupPage() {
     setLoadingOrganizations(true); setOrganizationError("");
     api.get(`/tenant/public-list?domain=${encodeURIComponent(form.domain)}`)
       .then(({ data }) => { if (!cancelled) setOrganizations(data.tenants || []); })
-      .catch(() => { if (!cancelled) setOrganizationError("Organizations could not be loaded. Please retry."); })
+      .catch((err) => {
+        if (!cancelled) {
+          const status = err.response?.status;
+          const message = err.response?.data?.message;
+          setOrganizationError(
+            message || (status ? `Organization request failed (HTTP ${status}). Please retry.` : "Cannot reach the TenantOS API. Check that the backend is running on port 5000.")
+          );
+        }
+      })
       .finally(() => { if (!cancelled) setLoadingOrganizations(false); });
     return () => { cancelled = true; };
   }, [form.domain, organizationRetry]);
@@ -171,7 +179,7 @@ export default function SignupPage() {
                 {loadingOrganizations && [1,2].map((item)=><div className="organization-card skeleton" key={item} />)}
                 {!loadingOrganizations && organizationError && <div className="organization-state"><span>{organizationError}</span><button type="button" onClick={()=>setOrganizationRetry(value=>value+1)}>Retry</button></div>}
                 {!loadingOrganizations && !organizationError && form.domain && !organizations.length && <div className="organization-state">No active organizations found for this domain.</div>}
-                {!loadingOrganizations && organizations.map((organization)=><button type="button" key={organization.subdomain} className={`organization-card ${form.subdomain===organization.subdomain?"selected":""}`} onClick={()=>update("subdomain",organization.subdomain)} style={{"--org-accent":organization.theme?.accentColor||organization.theme?.primaryColor}}><img src={organization.theme?.logoUrl||"/tenantos-logo.png"} alt=""/><span><strong>{organization.name}</strong><small>{formatSubdomainDisplay(organization.subdomain)}</small></span><i aria-hidden="true">{form.subdomain===organization.subdomain?"✓":""}</i></button>)}
+                {!loadingOrganizations && organizations.map((organization)=><button type="button" key={organization.subdomain} className={`organization-card ${form.subdomain===organization.subdomain?"selected":""}`} onClick={()=>update("subdomain",organization.subdomain)} style={{"--org-accent":organization.theme?.accentColor||organization.theme?.primaryColor}}><img src={organization.theme?.logoUrl||"/tenantos-logo.png"} alt=""/><span><strong>{organization.name}</strong><small>{formatSubdomainDisplay(organization.subdomain)} · Tenant ID: {organization.id || organization._id || "Not provided by API"}</small></span><i aria-hidden="true">{form.subdomain===organization.subdomain?"✓":""}</i></button>)}
               </div>
               <label className="signup-field"><Mail/><input type="email" value={form.email} onChange={e=>update("email",e.target.value)} placeholder="Company Email" autoComplete="email" required/></label>
               <label className="signup-field"><Lock/><input type={showPassword?"text":"password"} value={form.password} onChange={e=>update("password",e.target.value)} placeholder="Password (minimum 8 characters)" autoComplete="new-password" required/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label="Toggle password visibility">{showPassword?<EyeOff/>:<Eye/>}</button></label>

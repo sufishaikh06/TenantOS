@@ -12,3 +12,35 @@
 @media(max-width:1050px){.signup-main{grid-template-columns:minmax(220px,.65fr) minmax(500px,1.35fr);gap:24px}.signup-nav{gap:16px}.signup-nav a{font-size:12px}.signup-intro h1{font-size:46px}.signup-illustration{height:190px}.signup-device{height:160px}.device-body{height:115px}.device-chart{height:58px}}
 @media(max-width:760px){.signup-page{padding:0 17px}.signup-header{height:68px}.signup-brand{font-size:22px}.signup-brand img{width:36px;height:36px}.signup-nav{display:none}.signup-login-link{padding:8px 15px;font-size:13px}.signup-main{display:flex;flex-direction:column;align-items:stretch;padding:28px 0;gap:20px;min-height:auto}.signup-intro{text-align:center}.signup-kicker{font-size:12px}.signup-intro h1{font-size:39px;margin:16px 0 8px}.signup-intro>p{font-size:14px;margin:0 auto}.signup-illustration{display:none}.signup-benefits{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:16px}.signup-benefits li{font-size:11px;gap:6px}.signup-benefits svg{width:29px;height:29px;padding:6px}.signup-progress{margin:0 0 20px}.progress-number{width:36px;height:36px}.signup-progress:before{top:17px}.progress-step strong{font-size:11px}.signup-panel{min-height:510px;border-radius:21px;padding:24px 20px}.signup-panel h2{font-size:24px}.signup-footer{font-size:10px}.otp-inputs{gap:6px}.otp-inputs input{width:40px;height:48px}}
 @media(max-width:390px){.signup-header-actions{gap:9px}.signup-login-link{padding:7px 11px}.otp-inputs input{width:36px;height:44px}.signup-benefits{gap:7px}}
+
+
+/* Signup form is intentionally light in both app themes. Override the global dark-theme input rule. */
+.signup-page .signup-field input { background: transparent !important; color: #15365d !important; border: 0 !important; box-shadow: none !important; min-height: 0; }
+.signup-page .signup-field input::placeholder { color: #526984 !important; opacity: 1; }
+.signup-page .signup-field input:-webkit-autofill,
+.signup-page .signup-field input:-webkit-autofill:hover,
+.signup-page .signup-field input:-webkit-autofill:focus { -webkit-text-fill-color: #15365d !important; box-shadow: 0 0 0 1000px #ffffff inset !important; transition: background-color 9999s ease-out 0s; }
+
+/* Keep signup inputs light even when the application-wide dark theme is active. */
+.signup-page .signup-panel .signup-field input,
+.signup-page .signup-panel input[type="email"],
+.signup-page .signup-panel input[type="password"],
+.signup-page .signup-panel input[type="text"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #15365d !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color-scheme: light;
+}
+.signup-page .signup-panel input::placeholder { color: #526984 !important; opacity: 1 !important; }
+.signup-page .signup-panel input:-webkit-autofill,
+.signup-page .signup-panel input:-webkit-autofill:hover,
+.signup-page .signup-panel input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #15365d !important;
+  caret-color: #15365d !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+}

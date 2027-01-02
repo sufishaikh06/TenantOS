@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, CircleDashed, CreditCard, RefreshCw, TrendingUp } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { fetchBillingUsage } from "../../api.js";
+import { changeBillingPlan, fetchBillingPlans, fetchBillingUsage, syncBillingUsage } from "../../api.js";
 
 const number = (value) => new Intl.NumberFormat().format(Number(value || 0));
 const dateLabel = (value) => new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
@@ -47,6 +47,10 @@ export default function BillingUsagePage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [plans, setPlans] = useState([]);
+  const [savingPlan, setSavingPlan] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -63,7 +67,32 @@ export default function BillingUsagePage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    fetchBillingPlans().then((result) => setPlans(result?.plans || [])).catch((err) => setError(err.response?.data?.message || err.message || "Unable to load plans."));
+  }, [load]);
+
+  const handlePlanChange = async (tier) => {
+    setSavingPlan(tier); setNotice(""); setError("");
+    try {
+      const result = await changeBillingPlan(tier);
+      setNotice(result.message || `Mock plan changed to ${tier}.`);
+      await load(true);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Unable to change plan.");
+    } finally { setSavingPlan(""); }
+  };
+
+  const handleSync = async () => {
+    setSyncing(true); setNotice(""); setError("");
+    try {
+      const result = await syncBillingUsage();
+      setNotice(`${result.message || "Usage synced locally."} ${number(result.syncedRecords)} records updated.`);
+      await load(true);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Unable to sync usage.");
+    } finally { setSyncing(false); }
+  };
 
   const daily = data?.daily || [];
   const plan = data?.plan || {};
@@ -88,6 +117,7 @@ export default function BillingUsagePage() {
           </button>
         </header>
 
+        {notice && <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
         {loading ? <section className="rounded-2xl border p-8 text-center text-sm opacity-70" style={{ background: "var(--surface-card)", borderColor: "var(--border-soft)" }}>Loading billing usage…</section> : data && <>
           {isExceeded && <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900"><AlertTriangle className="mt-0.5 shrink-0"/><div><p className="font-bold">API quota exceeded</p><p className="mt-1 text-sm">Your workspace is {number(usage.overage)} requests over its monthly quota. Review your plan or contact your workspace administrator.</p></div></div>}
@@ -109,6 +139,12 @@ export default function BillingUsagePage() {
               <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold tabular-nums">{number(usage.totalRequests)} used</span><span className="opacity-65 tabular-nums">{number(usage.remaining)} remaining</span></div>
               <p className="mt-5 text-xs opacity-60">Usage period: {data.period || "Current billing period"}</p>
             </article>
+          </section>
+
+          <section className="rounded-2xl border p-5 sm:p-6" style={{ background: "var(--surface-card)", borderColor: "var(--border-soft)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Available plans</h2><p className="mt-1 text-sm opacity-65">Mock plans for testing. No payment is collected.</p></div><button type="button" onClick={handleSync} disabled={syncing || loading} className="rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" style={{ background: "var(--brand-primary)" }}><span className="inline-flex items-center gap-2"><RefreshCw size={15} className={syncing ? "animate-spin" : ""}/>{syncing ? "Syncing…" : "Sync usage now"}</span></button></div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{plans.map((item) => <article key={item.tier} className="rounded-xl border p-4" style={{ borderColor: "var(--border-soft)", background: "var(--surface-soft)" }}><h3 className="font-bold capitalize">{item.tier}</h3><p className="mt-1 text-xl font-extrabold tabular-nums">{number(item.monthlyQuota)}</p><p className="text-xs opacity-60">API requests / month</p><button type="button" disabled={savingPlan !== "" || item.tier === plan.tier} onClick={() => handlePlanChange(item.tier)} className="mt-3 w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50" style={{ borderColor: "var(--border-soft)", background: "var(--surface-card)" }}>{savingPlan === item.tier ? "Updating…" : item.tier === plan.tier ? "Current plan" : `Select ${item.tier}`}</button></article>)}</div>
+            <p className="mt-3 text-xs opacity-60">Manual sync only updates local UsageLog records and mock subscription metadata. It does not contact Stripe or process payments.</p>
           </section>
 
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
