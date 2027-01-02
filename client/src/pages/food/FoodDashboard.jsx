@@ -9,14 +9,14 @@ export default function FoodDashboard() {
   const [error, setError] = useState("");
   const tenant = getActiveTenant() || {};
   const user = getStoredUser() || {};
-  const role = user.role || "Viewer";
   const cards = [
     { label: "Workspace items", value: items.length, detail: "Tenant-isolated records" },
     { label: "Live outlets", value: items.filter((item) => String(item.status || "").toLowerCase() === "live").length, detail: "Currently operating" },
     { label: "Orders", value: items.reduce((total, item) => total + Number(item.orderVolume || 0), 0), detail: "Seeded order volume" },
     { label: "Avg. SLA", value: items.length ? `${Math.round(items.reduce((total, item) => total + Number(item.slaMinutes || 0), 0) / items.length)}m` : "0m", detail: "Across workspace records" },
   ];
-    const { role, can, loading: permsLoading } = usePermissions();
+  const { role: permissionRole, can, loading: permsLoading } = usePermissions();
+  const role = permissionRole || user.role || "Viewer";
   const canCreate = can(ITEM_SUBJECT, 'create');
   const canUpdate = can(ITEM_SUBJECT, 'update');
   const isReadOnly = !permsLoading && !canCreate && !canUpdate;

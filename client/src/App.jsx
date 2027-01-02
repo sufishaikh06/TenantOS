@@ -21,6 +21,7 @@ import ThemeToggle from "./components/ThemeToggle.jsx";
 import BrandingSettingsPage from "./pages/settings/BrandingSettingsPage.jsx";
 import RoleMatrixPage from "./pages/settings/RoleMatrixPage.jsx";
 import UserManagementPage from "./pages/settings/UserManagementPage.jsx";
+import BillingUsagePage from "./pages/settings/BillingUsagePage.jsx";
 
 import EducationDashboard from "./pages/education/EducationDashboard";
 import CosmeticsDashboard from "./pages/cosmetics/CosmeticsDashboard";
@@ -239,6 +240,16 @@ function AppContent() {
                   </Link>
                 )}
 
+              {pathname.startsWith("/dashboard/") &&
+                hasPermission("billing", "read", "*") && (
+                  <Link
+                    to={`/dashboard/${currentDomain}/settings/billing`}
+                    className="rounded-full px-3 py-2 text-xs font-bold text-[#355982] transition hover:bg-[#F3F8FD] sm:px-4 sm:text-sm"
+                  >
+                    Billing & Usage
+                  </Link>
+                )}
+
               {!getAuthToken() && (
                 <Link
                   to="/select-domain"
@@ -348,6 +359,17 @@ function AppContent() {
             <ProtectedRoute>
               <PermissionRoute subject="users">
                 <UserManagementPage />
+              </PermissionRoute>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/dashboard/:domain/settings/billing"
+          element={
+            <ProtectedRoute>
+              <PermissionRoute subject="billing">
+                <BillingUsagePage />
               </PermissionRoute>
             </ProtectedRoute>
           }

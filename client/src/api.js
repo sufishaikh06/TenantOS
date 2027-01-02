@@ -141,6 +141,30 @@ export async function fetchMyPermissions() {
 
 export const getMyPermissions = fetchMyPermissions;
 
+
+export async function fetchBillingUsage(params = {}) {
+  const response = await api.get("/billing/usage", { params });
+  return response.data;
+}
+
+export const getBillingUsage = fetchBillingUsage;
+export const fetchBillingSummary = fetchBillingUsage;
+
+export async function fetchBillingPlans() {
+  const response = await api.get("/billing/plans");
+  return response.data;
+}
+
+export async function changeBillingPlan(planTier) {
+  const response = await api.post("/billing/plan", { planTier });
+  return response.data;
+}
+
+export async function syncBillingUsage() {
+  const response = await api.post("/billing/sync");
+  return response.data;
+}
+
 export function hasPermission(permissions, subject, action, resource = "*") {
   if (!Array.isArray(permissions)) return false;
   const normalize = (value) => String(value || "").toLowerCase().trim();

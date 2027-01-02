@@ -11,6 +11,17 @@ const router = express.Router();
 // to choose a workspace before a tenant subdomain exists in the request.
 router.get('/public-list', async (req, res) => {
     try {
+        // The public signup page must read the central tenant registry in MasterDB.
+        // Return a clear service error rather than an ambiguous empty tenant list.
+        const mongoose = require('mongoose');
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                success: false,
+                message: 'MasterDB is not connected. Check MASTER_DB_URI and the backend startup log.',
+                masterDbState: mongoose.connection.readyState,
+            });
+        }
+
         const requestedDomain = String(req.query.domain || '').trim();
         const canonicalDomain = requestedDomain ? normalizeDomain(requestedDomain) : null;
         if (requestedDomain && !canonicalDomain) {
@@ -21,7 +32,7 @@ router.get('/public-list', async (req, res) => {
         if (canonicalDomain) filter.domain = canonicalDomain;
         const tenants = await Tenant.find(filter).sort({ domain: 1, name: 1 }).lean();
 
-        return res.json({ success: true, count: tenants.length, tenants: tenants.map(sanitizeTenantForClient) });
+        return res.json({ success: true, count: tenants.length, masterDbName: mongoose.connection.name || null, tenants: tenants.map(sanitizeTenantForClient) });
     } catch (error) {
         console.error(`[TenantAdminRoutes] Public tenant listing failed: ${error.message}`);
         return res.status(500).json({ success: false, message: 'Unable to load public tenant workspaces.' });
