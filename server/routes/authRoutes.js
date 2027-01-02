@@ -1,4 +1,3 @@
-
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -15,11 +14,7 @@ const {
   sanitizeTenantForClient,
 } = require('../utils/domainUtils');
 
-const {
-  resolveTenant,
-  resolveTenantRegistry,
-} = require('../middleware/tenantResolver');
-
+const { resolveTenant, resolveTenantRegistry } = require('../middleware/tenantResolver');
 const { authMiddleware } = require('../middleware/authMiddleware');
 const { requirePermission } = require('../middleware/rbacMiddleware');
 const { SYSTEM_ROLES } = require('../utils/permissionCatalog');
@@ -29,38 +24,34 @@ const router = express.Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const handoffStore = new Map();
 const HANDOFF_TTL_MS = 60 * 1000;
+const DEFAULT_ROLE = 'viewer';
+
+function roleOf(account) {
+  return String(account?.role || DEFAULT_ROLE).trim().toLowerCase();
+}
 
 function cleanupHandoffs() {
   const now = Date.now();
-
   for (const [code, entry] of handoffStore) {
-    if (entry.expiresAt <= now) {
-      handoffStore.delete(code);
-    }
+    if (entry.expiresAt <= now) handoffStore.delete(code);
   }
 }
 
 const handoffCleanupTimer = setInterval(cleanupHandoffs, 15000);
-
-if (typeof handoffCleanupTimer.unref === 'function') {
-  handoffCleanupTimer.unref();
-}
+if (typeof handoffCleanupTimer.unref === 'function') handoffCleanupTimer.unref();
 
 function createHandoff(account, tenant, remember) {
   cleanupHandoffs();
-
   const code = crypto.randomBytes(32).toString('hex');
-
   handoffStore.set(code, {
     accountId: String(account._id),
     tenantId: String(tenant._id),
     subdomain: String(tenant.subdomain).toLowerCase(),
     domain: toDomainSlug(tenant.domain),
-    role: account.role || 'admin',
+    role: roleOf(account),
     remember: remember === true,
     expiresAt: Date.now() + HANDOFF_TTL_MS,
   });
-
   return code;
 }
 
@@ -75,29 +66,20 @@ function publicUser(account) {
     accountId: String(account._id),
     email: account.email,
     name: account.name || account.companyName || '',
-    role: account.role || 'admin',
-    tenantId: account.tenantId
-      ? String(account.tenantId)
-      : undefined,
+    role: roleOf(account),
+    tenantId: account.tenantId ? String(account.tenantId) : undefined,
     subdomain: account.subdomain,
     domain: toDomainSlug(account.domain),
   };
 }
 
-/**
- * Resolve the active workspace for an account.
- *
- * Older account documents may predate the tenantId field even though they
- * already contain a verified subdomain/domain relationship. In that case,
- * recover the tenant only by the account's exact subdomain + business domain,
- * then persist the missing tenantId. Never fall back to subdomain alone.
- */
+// Finds the account's workspace. Older accounts without tenantId are repaired
+// only when both subdomain and domain match.
 async function resolveAccountTenant(account) {
   if (!account) return null;
 
   const subdomain = String(account.subdomain || '').trim().toLowerCase();
   const accountDomain = toDomainSlug(account.domain);
-
   if (!subdomain || !accountDomain) return null;
 
   let tenant = null;
@@ -108,25 +90,14 @@ async function resolveAccountTenant(account) {
       subdomain,
       isActive: true,
     }).select('+dbUri');
-
-    // A populated but stale tenantId must not silently attach the account
-    // to a different workspace.
     if (!tenant) return null;
   } else {
-    tenant = await Tenant.findOne({
-      subdomain,
-      isActive: true,
-    }).select('+dbUri');
-
-    if (!tenant || toDomainSlug(tenant.domain) !== accountDomain) {
-      return null;
-    }
+    tenant = await Tenant.findOne({ subdomain, isActive: true }).select('+dbUri');
+    if (!tenant || toDomainSlug(tenant.domain) !== accountDomain) return null;
 
     account.tenantId = tenant._id;
     await account.save();
-    console.info(
-      `[Auth:TenantLink] Repaired missing tenantId for ${account.email} -> ${subdomain}`
-    );
+    console.info(`[Auth:TenantLink] Repaired missing tenantId for ${account.email} -> ${subdomain}`);
   }
 
   if (toDomainSlug(tenant.domain) !== accountDomain) return null;
@@ -134,9 +105,7 @@ async function resolveAccountTenant(account) {
 }
 
 function signAccount(account, tenant) {
-  if (!process.env.JWT_SECRET) {
-    throw new Error('JWT_SECRET is not configured.');
-  }
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not configured.');
 
   return jwt.sign(
     {
@@ -144,7 +113,7 @@ function signAccount(account, tenant) {
       accountId: String(account._id),
       email: account.email,
       name: account.name || account.companyName || '',
-      role: account.role || 'admin',
+      role: roleOf(account),
       tenantId: String(tenant._id),
       subdomain: tenant.subdomain,
       domain: toDomainSlug(tenant.domain),
@@ -154,44 +123,27 @@ function signAccount(account, tenant) {
   );
 }
 
-// REGISTER: Join an existing active organization.
+// REGISTER: join an existing active organization. New members are Viewers.
 router.post('/register', async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
-
     const domain = normalizeDomain(req.body.domain);
-
     const subdomain = String(
-      req.body.subdomain ||
-      req.headers['x-tenant-subdomain'] ||
-      ''
+      req.body.subdomain || req.headers['x-tenant-subdomain'] || ''
     ).trim().toLowerCase();
 
-    if (
-      !emailPattern.test(email) ||
-      password.length < 8 ||
-      !domain ||
-      !isValidSubdomain(subdomain)
-    ) {
+    if (!emailPattern.test(email) || password.length < 8 || !domain || !isValidSubdomain(subdomain)) {
       return res.status(400).json({
         success: false,
         message: 'Enter a valid email, organization, domain and a password of at least 8 characters.',
       });
     }
 
-    const tenant = await Tenant.findOne({
-      subdomain,
-      domain,
-      isActive: true,
-    }).select('+dbUri');
+    const tenant = await Tenant.findOne({ subdomain, domain, isActive: true }).select('+dbUri');
 
     if (!tenant) {
-      const sameSubdomain = await Tenant.findOne({
-        subdomain,
-        isActive: true,
-      });
-
+      const sameSubdomain = await Tenant.findOne({ subdomain, isActive: true });
       return res.status(sameSubdomain ? 400 : 404).json({
         success: false,
         message: sameSubdomain
@@ -200,8 +152,7 @@ router.post('/register', async (req, res) => {
       });
     }
 
-    const existing = await Account.findOne({ email })
-      .select('+passwordHash');
+    const existing = await Account.findOne({ email }).select('+passwordHash');
 
     if (existing?.isEmailVerified) {
       return res.status(409).json({
@@ -213,10 +164,7 @@ router.post('/register', async (req, res) => {
     const account = existing || new Account({ email });
 
     account.email = email;
-    account.name = String(
-      req.body.name || tenant.name || ''
-    ).trim();
-
+    account.name = String(req.body.name || tenant.name || '').trim();
     account.companyName = tenant.name;
     account.domain = toDomainSlug(domain);
     account.passwordHash = await bcrypt.hash(password, 12);
@@ -224,7 +172,7 @@ router.post('/register', async (req, res) => {
     account.subdomain = tenant.subdomain;
     account.isEmailVerified = false;
     account.registrationStatus = 'pending';
-    account.role = account.role || 'admin';
+    account.role = existing ? roleOf(existing) : DEFAULT_ROLE;
 
     await account.save();
 
@@ -238,11 +186,7 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('[Auth:Register]', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Could not save registration details.',
-    });
+    return res.status(500).json({ success: false, message: 'Could not save registration details.' });
   }
 });
 
@@ -253,26 +197,16 @@ router.post('/verify-demo-otp', async (req, res) => {
     const otp = String(req.body.otp || '');
 
     if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Enter any six-digit demo OTP.',
-      });
+      return res.status(400).json({ success: false, message: 'Enter any six-digit demo OTP.' });
     }
 
-    const account = await Account.findById(registrationId)
-      .select('+passwordHash');
+    const account = await Account.findById(registrationId).select('+passwordHash');
 
     if (!account) {
-      return res.status(404).json({
-        success: false,
-        message: 'Registration not found. Please start again.',
-      });
+      return res.status(404).json({ success: false, message: 'Registration not found. Please start again.' });
     }
 
-    if (
-      account.isEmailVerified ||
-      account.registrationStatus !== 'pending'
-    ) {
+    if (account.isEmailVerified || account.registrationStatus !== 'pending') {
       return res.status(409).json({
         success: false,
         message: 'This registration is already verified or no longer pending.',
@@ -290,7 +224,6 @@ router.post('/verify-demo-otp', async (req, res) => {
 
     account.isEmailVerified = true;
     account.registrationStatus = 'active';
-
     await account.save();
 
     const token = signAccount(account, tenant);
@@ -307,11 +240,7 @@ router.post('/verify-demo-otp', async (req, res) => {
     });
   } catch (error) {
     console.error('[Auth:DemoOTP]', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Could not verify the demo registration.',
-    });
+    return res.status(500).json({ success: false, message: 'Could not verify the demo registration.' });
   }
 });
 
@@ -320,39 +249,19 @@ router.post('/login', async (req, res) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
+    const requestedDomain = req.body.domain ? normalizeDomain(req.body.domain) : null;
 
-    const requestedDomain = req.body.domain
-      ? normalizeDomain(req.body.domain)
-      : null;
-
-    if (
-      !emailPattern.test(email) ||
-      !password ||
-      (req.body.domain && !requestedDomain)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Enter a valid email and password.',
-      });
+    if (!emailPattern.test(email) || !password || (req.body.domain && !requestedDomain)) {
+      return res.status(400).json({ success: false, message: 'Enter a valid email and password.' });
     }
 
-    const account = await Account.findOne({ email })
-      .select('+passwordHash');
+    const account = await Account.findOne({ email }).select('+passwordHash');
 
-    if (
-      !account ||
-      !(await bcrypt.compare(password, account.passwordHash))
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password.',
-      });
+    if (!account || !(await bcrypt.compare(password, account.passwordHash))) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    if (
-      !account.isEmailVerified ||
-      account.registrationStatus !== 'active'
-    ) {
+    if (!account.isEmailVerified || account.registrationStatus !== 'active') {
       return res.status(403).json({
         success: false,
         message: 'Please complete account verification before logging in.',
@@ -368,10 +277,7 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    if (
-      requestedDomain &&
-      normalizeDomain(tenant.domain) !== requestedDomain
-    ) {
+    if (requestedDomain && normalizeDomain(tenant.domain) !== requestedDomain) {
       return res.status(403).json({
         success: false,
         message: `This account belongs to the ${tenant.domain} domain.`,
@@ -379,15 +285,10 @@ router.post('/login', async (req, res) => {
     }
 
     const requestedSubdomain = String(
-      req.body.subdomain ||
-      req.headers['x-tenant-subdomain'] ||
-      ''
+      req.body.subdomain || req.headers['x-tenant-subdomain'] || ''
     ).trim().toLowerCase();
 
-    if (
-      requestedSubdomain &&
-      requestedSubdomain !== tenant.subdomain.toLowerCase()
-    ) {
+    if (requestedSubdomain && requestedSubdomain !== tenant.subdomain.toLowerCase()) {
       return res.status(403).json({
         success: false,
         message: 'This account belongs to a different organization workspace.',
@@ -395,12 +296,7 @@ router.post('/login', async (req, res) => {
     }
 
     const token = signAccount(account, tenant);
-
-    const handoffCode = createHandoff(
-      account,
-      tenant,
-      req.body.remember === true
-    );
+    const handoffCode = createHandoff(account, tenant, req.body.remember === true);
 
     return res.json({
       success: true,
@@ -412,11 +308,7 @@ router.post('/login', async (req, res) => {
     });
   } catch (error) {
     console.error('[Auth:Login]', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Login failed. Please try again.',
-    });
+    return res.status(500).json({ success: false, message: 'Login failed. Please try again.' });
   }
 });
 
@@ -430,17 +322,13 @@ router.post('/exchange-handoff', resolveTenantRegistry, async (req, res) => {
 
     if (!entry || entry.expiresAt <= Date.now()) {
       if (entry) handoffStore.delete(code);
-
       return res.status(401).json({
         success: false,
         message: 'The sign-in handoff is invalid, expired, or already used.',
       });
     }
 
-    if (
-      entry.subdomain !==
-      String(req.tenant?.subdomain || '').toLowerCase()
-    ) {
+    if (entry.subdomain !== String(req.tenant?.subdomain || '').toLowerCase()) {
       return res.status(403).json({
         success: false,
         message: 'This sign-in handoff belongs to a different organization workspace.',
@@ -452,11 +340,7 @@ router.post('/exchange-handoff', resolveTenantRegistry, async (req, res) => {
       tenantId: entry.tenantId,
     }).select('+passwordHash');
 
-    if (
-      !account ||
-      !account.isEmailVerified ||
-      account.registrationStatus !== 'active'
-    ) {
+    if (!account || !account.isEmailVerified || account.registrationStatus !== 'active') {
       return res.status(401).json({
         success: false,
         message: 'The account linked to this handoff is no longer active.',
@@ -477,7 +361,6 @@ router.post('/exchange-handoff', resolveTenantRegistry, async (req, res) => {
     }
 
     const token = signAccount(account, tenant);
-
     handoffStore.delete(code);
 
     return res.json({
@@ -489,25 +372,19 @@ router.post('/exchange-handoff', resolveTenantRegistry, async (req, res) => {
     });
   } catch (error) {
     console.error('[Auth:Handoff]', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Could not complete the sign-in handoff.',
-    });
+    return res.status(500).json({ success: false, message: 'Could not complete the sign-in handoff.' });
   }
 });
 
-// GET TENANT-SCOPED USERS.
+// ADMIN ONLY: list workspace members.
 router.get(
   '/users',
   resolveTenant,
   authMiddleware,
-  requirePermission('users', 'read', '*'),
+  requirePermission('users', 'manage', '*'),
   async (req, res) => {
     try {
-      const members = await Account.find({
-        subdomain: req.tenant.subdomain,
-      })
+      const members = await Account.find({ subdomain: req.tenant.subdomain })
         .select('_id name companyName email role registrationStatus createdAt')
         .sort({ createdAt: 1 })
         .lean();
@@ -518,23 +395,19 @@ router.get(
           id: String(member._id),
           name: member.name || member.companyName || '',
           email: member.email,
-          role: member.role || 'admin',
+          role: roleOf(member),
           status: member.registrationStatus || 'active',
           joinedAt: member.createdAt,
         })),
       });
     } catch (error) {
       console.error('[Auth:Users]', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Could not retrieve workspace members.',
-      });
+      return res.status(500).json({ success: false, message: 'Could not retrieve workspace members.' });
     }
   }
 );
 
-// UPDATE TENANT USER ROLE.
+// ADMIN ONLY: change a member's role.
 router.patch(
   '/users/:userId/role',
   resolveTenant,
@@ -543,23 +416,18 @@ router.patch(
   async (req, res) => {
     try {
       const { userId } = req.params;
-      const roleSlug = String(req.body?.role || '')
-        .toLowerCase()
-        .trim();
+      const roleSlug = String(req.body?.role || '').toLowerCase().trim();
 
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(roleSlug)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Choose a valid role.',
-        });
+      if (!/^[0-9a-fA-F]{24}$/.test(userId) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(roleSlug)) {
+        return res.status(400).json({ success: false, message: 'Choose a valid member and role.' });
       }
 
-      const isDefaultRole = Boolean(SYSTEM_ROLES[roleSlug]);
+      if (userId === String(req.user.accountId || req.user.userId)) {
+        return res.status(400).json({ success: false, message: 'You cannot change your own role.' });
+      }
 
-      const tenantRole = await Role.findOne({
-        tenantId: req.tenant._id,
-        slug: roleSlug,
-      }).lean();
+      const isDefaultRole = Object.prototype.hasOwnProperty.call(SYSTEM_ROLES, roleSlug);
+      const tenantRole = await Role.findOne({ tenantId: req.tenant._id, slug: roleSlug }).lean();
 
       if (!isDefaultRole && !tenantRole) {
         return res.status(404).json({
@@ -575,16 +443,10 @@ router.patch(
         });
       }
 
-      const member = await Account.findOne({
-        _id: userId,
-        subdomain: req.tenant.subdomain,
-      });
+      const member = await Account.findOne({ _id: userId, subdomain: req.tenant.subdomain });
 
       if (!member) {
-        return res.status(404).json({
-          success: false,
-          message: 'Workspace member not found.',
-        });
+        return res.status(404).json({ success: false, message: 'Workspace member not found.' });
       }
 
       member.role = roleSlug;
@@ -603,11 +465,7 @@ router.patch(
       });
     } catch (error) {
       console.error('[Auth:Users] Role update failed:', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Could not update member role.',
-      });
+      return res.status(500).json({ success: false, message: 'Could not update member role.' });
     }
   }
 );
@@ -615,15 +473,10 @@ router.patch(
 // GET CURRENT AUTHENTICATED ACCOUNT.
 router.get('/me', resolveTenant, authMiddleware, async (req, res) => {
   try {
-    const account = await Account.findById(
-      req.user.accountId || req.user.userId
-    ).lean();
+    const account = await Account.findById(req.user.accountId || req.user.userId).lean();
 
     if (!account) {
-      return res.status(404).json({
-        success: false,
-        message: 'Authenticated account not found.',
-      });
+      return res.status(404).json({ success: false, message: 'Authenticated account not found.' });
     }
 
     return res.json({
@@ -633,85 +486,8 @@ router.get('/me', resolveTenant, authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('[Auth:Me]', error);
-
-    return res.status(500).json({
-      success: false,
-      message: 'Could not retrieve the authenticated account.',
-    });
-  }
-});
-/* ------------------------- admin: user management ------------------------ */
-
-// ADJUST: copy the authentication middleware + requirePermission imports from
-// rbacRoutes.js, with the exact names that file uses.
-// const { requireAuth } = require('../middleware/authMiddleware');
-// const { requirePermission } = require('../middleware/rbacMiddleware');
-
-const callerIdOf = (req) =>
-  String(
-    (req.user && (req.user.id || req.user._id)) ||
-      (req.auth && (req.auth.id || req.auth._id)) ||
-      ''
-  );
-
-// GET /api/auth/users : every member of this tenant
-router.get('/users', requireAuth, requirePermission('users', 'read'), async (req, res) => {
-  try {
-    const User = getUserModel(req.tenantDb);
-    const users = await User.find().sort({ createdAt: -1 });
-    return res.json({ users });
-  } catch (err) {
-    return handleError(res, err);
-  }
-});
-
-// PATCH /api/auth/users/:id/role  body: { role, outletId? }
-router.patch('/users/:id/role', requireAuth, requirePermission('users', 'update'), async (req, res) => {
-  try {
-    const User = getUserModel(req.tenantDb);
-    const nextRole = normalizeRole(req.body && req.body.role, null);
-    if (!nextRole) {
-      return res.status(400).json({ message: `Role must be one of: ${ROLES.join(', ')}` });
-    }
-    if (!/^[0-9a-fA-F]{24}$/.test(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid user id' });
-    }
-
-    const target = await User.findById(req.params.id);
-    if (!target) return res.status(404).json({ message: 'User not found' });
-
-    if (String(target._id) === callerIdOf(req)) {
-      return res.status(400).json({ message: 'You cannot change your own role' });
-    }
-
-    if (target.role === 'admin' && nextRole !== 'admin') {
-      const admins = await User.countDocuments({ role: 'admin' });
-      if (admins <= 1) {
-        return res.status(400).json({ message: 'A tenant must keep at least one admin' });
-      }
-    }
-
-    if (nextRole === 'manager' && !target.outletId) {
-      if (!req.body.outletId) {
-        return res.status(400).json({ message: 'A manager must be assigned to an outlet (outletId)' });
-      }
-      target.outletId = req.body.outletId;
-    }
-
-    target.role = nextRole;
-    await target.save();
-    return res.json({ message: 'Role updated', user: target });
-  } catch (err) {
-    return handleError(res, err);
+    return res.status(500).json({ success: false, message: 'Could not retrieve the authenticated account.' });
   }
 });
 
 module.exports = router;
-const { ROLES } = getUserModel;
-
-// Returns a clean lowercase role, the fallback when empty, or null if invalid.
-function normalizeRole(value, fallback = 'viewer') {
-  if (value === undefined || value === null || value === '') return fallback;
-  const role = String(value).trim().toLowerCase();
-  return ROLES.includes(role) ? role : null;
-}
